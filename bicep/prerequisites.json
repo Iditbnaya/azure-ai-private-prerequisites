@@ -5,16 +5,12 @@
     "_generator": {
       "name": "bicep",
       "version": "0.44.1.10279",
-      "templateHash": "3916905096468104232"
+      "templateHash": "8942336535505167965"
     }
   },
   "parameters": {
     "location": {
       "type": "string",
-      "defaultValue": "swedencentral",
-      "allowedValues": [
-        "swedencentral"
-      ],
       "metadata": {
         "description": "Region for all regional resources. DNS zones use global."
       }
@@ -106,6 +102,46 @@
       "metadata": {
         "description": "Globally unique Cosmos DB account name. The default is deterministic for the selected resource group."
       }
+    },
+    "searchReplicaCount": {
+      "type": "int",
+      "defaultValue": 3,
+      "minValue": 1,
+      "maxValue": 12
+    },
+    "searchPartitionCount": {
+      "type": "int",
+      "defaultValue": 1,
+      "minValue": 1,
+      "maxValue": 12
+    },
+    "searchSkuName": {
+      "type": "string",
+      "defaultValue": "standard",
+      "allowedValues": [
+        "basic",
+        "standard",
+        "standard2",
+        "standard3",
+        "storage_optimized_l1",
+        "storage_optimized_l2"
+      ]
+    },
+    "storageSkuName": {
+      "type": "string",
+      "defaultValue": "Standard_ZRS",
+      "allowedValues": [
+        "Standard_LRS",
+        "Standard_ZRS",
+        "Standard_GRS",
+        "Standard_RAGRS",
+        "Standard_GZRS",
+        "Standard_RAGZRS"
+      ]
+    },
+    "cosmosZoneRedundant": {
+      "type": "bool",
+      "defaultValue": false
     }
   },
   "variables": {
@@ -164,7 +200,7 @@
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
-      "name": "customer-data-prerequisites",
+      "name": "data-prerequisites",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -203,6 +239,23 @@
           },
           "privateDefaults": {
             "value": true
+          },
+          "searchReplicaCount": {
+            "value": "[parameters('searchReplicaCount')]"
+          },
+          "searchPartitionCount": {
+            "value": "[parameters('searchPartitionCount')]"
+          },
+          "searchSkuName": {
+            "value": "[parameters('searchSkuName')]"
+          },
+          "sku": {
+            "value": {
+              "name": "[parameters('storageSkuName')]"
+            }
+          },
+          "cosmosZoneRedundant": {
+            "value": "[parameters('cosmosZoneRedundant')]"
           }
         },
         "template": {
@@ -212,7 +265,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.44.1.10279",
-              "templateHash": "15955555583820444200"
+              "templateHash": "562692733300221389"
             }
           },
           "parameters": {
@@ -269,9 +322,40 @@
             },
             "privateDefaults": {
               "type": "bool",
-              "defaultValue": false,
+              "defaultValue": true,
               "metadata": {
                 "description": "Require Entra authentication and disable trusted-service bypass for prerequisites-only deployments."
+              }
+            },
+            "searchReplicaCount": {
+              "type": "int",
+              "defaultValue": 3,
+              "minValue": 1,
+              "maxValue": 12
+            },
+            "searchPartitionCount": {
+              "type": "int",
+              "defaultValue": 1,
+              "minValue": 1,
+              "maxValue": 12
+            },
+            "searchSkuName": {
+              "type": "string",
+              "defaultValue": "standard",
+              "allowedValues": [
+                "basic",
+                "standard",
+                "standard2",
+                "standard3",
+                "storage_optimized_l1",
+                "storage_optimized_l2"
+              ]
+            },
+            "cosmosZoneRedundant": {
+              "type": "bool",
+              "defaultValue": false,
+              "metadata": {
+                "description": "Zone redundancy must be supported in the selected region. Single-region Cosmos DB is not multi-region DR."
               }
             },
             "noZRSRegions": {
@@ -288,11 +372,6 @@
           },
           "variables": {
             "cosmosParts": "[split(parameters('cosmosDBResourceId'), '/')]",
-            "canaryRegions": [
-              "eastus2euap",
-              "centraluseuap"
-            ],
-            "cosmosDbRegion": "[if(contains(variables('canaryRegions'), parameters('location')), 'westus', parameters('location'))]",
             "acsParts": "[split(parameters('aiSearchResourceId'), '/')]",
             "azureStorageParts": "[split(parameters('azureStorageAccountResourceId'), '/')]"
           },
@@ -302,7 +381,7 @@
               "type": "Microsoft.DocumentDB/databaseAccounts",
               "apiVersion": "2024-11-15",
               "name": "[parameters('cosmosDBName')]",
-              "location": "[variables('cosmosDbRegion')]",
+              "location": "[parameters('location')]",
               "kind": "GlobalDocumentDB",
               "properties": {
                 "consistencyPolicy": {
@@ -317,7 +396,7 @@
                   {
                     "locationName": "[parameters('location')]",
                     "failoverPriority": 0,
-                    "isZoneRedundant": false
+                    "isZoneRedundant": "[parameters('cosmosZoneRedundant')]"
                   }
                 ],
                 "databaseAccountOfferType": "Standard"
@@ -339,9 +418,9 @@
                   "enforcement": "Unspecified"
                 },
                 "hostingMode": "default",
-                "partitionCount": 1,
+                "partitionCount": "[parameters('searchPartitionCount')]",
                 "publicNetworkAccess": "disabled",
-                "replicaCount": 1,
+                "replicaCount": "[parameters('searchReplicaCount')]",
                 "semanticSearch": "disabled",
                 "networkRuleSet": {
                   "bypass": "None",
@@ -349,7 +428,7 @@
                 }
               },
               "sku": {
-                "name": "standard"
+                "name": "[parameters('searchSkuName')]"
               }
             },
             {
@@ -447,15 +526,15 @@
     },
     "aiSearchResourceId": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'customer-data-prerequisites'), '2025-04-01').outputs.aiSearchID.value]"
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'data-prerequisites'), '2025-04-01').outputs.aiSearchID.value]"
     },
     "azureStorageAccountResourceId": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'customer-data-prerequisites'), '2025-04-01').outputs.azureStorageId.value]"
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'data-prerequisites'), '2025-04-01').outputs.azureStorageId.value]"
     },
     "azureCosmosDBAccountResourceId": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'customer-data-prerequisites'), '2025-04-01').outputs.cosmosDBId.value]"
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'data-prerequisites'), '2025-04-01').outputs.cosmosDBId.value]"
     },
     "dnsZonesSubscriptionId": {
       "type": "string",
@@ -482,9 +561,9 @@
         "agentSubnetPrefix": "[parameters('agentSubnetPrefix')]",
         "peSubnetName": "[parameters('peSubnetName')]",
         "peSubnetPrefix": "[parameters('peSubnetPrefix')]",
-        "aiSearchResourceId": "[reference(resourceId('Microsoft.Resources/deployments', 'customer-data-prerequisites'), '2025-04-01').outputs.aiSearchID.value]",
-        "azureStorageAccountResourceId": "[reference(resourceId('Microsoft.Resources/deployments', 'customer-data-prerequisites'), '2025-04-01').outputs.azureStorageId.value]",
-        "azureCosmosDBAccountResourceId": "[reference(resourceId('Microsoft.Resources/deployments', 'customer-data-prerequisites'), '2025-04-01').outputs.cosmosDBId.value]",
+        "aiSearchResourceId": "[reference(resourceId('Microsoft.Resources/deployments', 'data-prerequisites'), '2025-04-01').outputs.aiSearchID.value]",
+        "azureStorageAccountResourceId": "[reference(resourceId('Microsoft.Resources/deployments', 'data-prerequisites'), '2025-04-01').outputs.azureStorageId.value]",
+        "azureCosmosDBAccountResourceId": "[reference(resourceId('Microsoft.Resources/deployments', 'data-prerequisites'), '2025-04-01').outputs.cosmosDBId.value]",
         "dnsZonesSubscriptionId": "[subscription().subscriptionId]",
         "existingDnsZones": {
           "privatelink.search.windows.net": "[resourceGroup().name]",

@@ -26,7 +26,21 @@ param azureStorageExists bool
 param cosmosDBExists bool
 
 @description('Require Entra authentication and disable trusted-service bypass for prerequisites-only deployments.')
-param privateDefaults bool = false
+param privateDefaults bool = true
+
+@minValue(1)
+@maxValue(12)
+param searchReplicaCount int = 3
+
+@minValue(1)
+@maxValue(12)
+param searchPartitionCount int = 1
+
+@allowed(['basic', 'standard', 'standard2', 'standard3', 'storage_optimized_l1', 'storage_optimized_l2'])
+param searchSkuName string = 'standard'
+
+@description('Zone redundancy must be supported in the selected region. Single-region Cosmos DB is not multi-region DR.')
+param cosmosZoneRedundant bool = false
 
 var cosmosParts = split(cosmosDBResourceId, '/')
 
@@ -36,11 +50,9 @@ resource existingCosmosDB 'Microsoft.DocumentDB/databaseAccounts@2024-11-15' exi
 }
 
 // CosmosDB creation
-var canaryRegions = ['eastus2euap', 'centraluseuap']
-var cosmosDbRegion = contains(canaryRegions, location) ? 'westus' : location
 resource cosmosDB 'Microsoft.DocumentDB/databaseAccounts@2024-11-15' = if (!cosmosDBExists) {
   name: cosmosDBName
-  location: cosmosDbRegion
+  location: location
   kind: 'GlobalDocumentDB'
   properties: {
     consistencyPolicy: {
@@ -55,7 +67,7 @@ resource cosmosDB 'Microsoft.DocumentDB/databaseAccounts@2024-11-15' = if (!cosm
       {
         locationName: location
         failoverPriority: 0
-        isZoneRedundant: false
+        isZoneRedundant: cosmosZoneRedundant
       }
     ]
     databaseAccountOfferType: 'Standard'
@@ -83,9 +95,9 @@ resource aiSearch 'Microsoft.Search/searchServices@2024-06-01-preview' = if (!ai
       enforcement: 'Unspecified'
     }
     hostingMode: 'default'
-    partitionCount: 1
+    partitionCount: searchPartitionCount
     publicNetworkAccess: 'disabled'
-    replicaCount: 1
+    replicaCount: searchReplicaCount
     semanticSearch: 'disabled'
     networkRuleSet: {
       bypass: 'None'
@@ -93,7 +105,7 @@ resource aiSearch 'Microsoft.Search/searchServices@2024-06-01-preview' = if (!ai
     }
   }
   sku: {
-    name: 'standard'
+    name: searchSkuName
   }
 }
 

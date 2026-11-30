@@ -1,8 +1,7 @@
 targetScope = 'resourceGroup'
 
 @description('Region for all regional resources. DNS zones use global.')
-@allowed(['swedencentral'])
-param location string = 'swedencentral'
+param location string
 
 @description('Short naming prefix. Use lowercase letters and digits only.')
 @minLength(1)
@@ -44,6 +43,18 @@ param azureStorageName string = toLower('st${resourcePrefix}${uniqueString(resou
 @description('Globally unique Cosmos DB account name. The default is deterministic for the selected resource group.')
 param cosmosDBName string = toLower('cosmos-${resourcePrefix}-${uniqueString(resourceGroup().id)}-${nameSuffix}')
 
+@minValue(1)
+@maxValue(12)
+param searchReplicaCount int = 3
+@minValue(1)
+@maxValue(12)
+param searchPartitionCount int = 1
+@allowed(['basic', 'standard', 'standard2', 'standard3', 'storage_optimized_l1', 'storage_optimized_l2'])
+param searchSkuName string = 'standard'
+@allowed(['Standard_LRS', 'Standard_ZRS', 'Standard_GRS', 'Standard_RAGRS', 'Standard_GZRS', 'Standard_RAGZRS'])
+param storageSkuName string = 'Standard_ZRS'
+param cosmosZoneRedundant bool = false
+
 resource newVnet 'Microsoft.Network/virtualNetworks@2024-05-01' = if (!useExistingVnet) {
   name: vnetName
   location: location
@@ -61,7 +72,7 @@ resource existingVnet 'Microsoft.Network/virtualNetworks@2024-05-01' existing = 
 var vnetId = useExistingVnet ? existingVnet.id : newVnet.id
 
 module data 'modules-network-secured/standard-dependent-resources.bicep' = {
-  name: 'customer-data-prerequisites'
+  name: 'data-prerequisites'
   params: {
     location: location
     aiSearchName: aiSearchName
@@ -74,6 +85,11 @@ module data 'modules-network-secured/standard-dependent-resources.bicep' = {
     azureStorageExists: false
     cosmosDBExists: false
     privateDefaults: true
+    searchReplicaCount: searchReplicaCount
+    searchPartitionCount: searchPartitionCount
+    searchSkuName: searchSkuName
+    sku: { name: storageSkuName }
+    cosmosZoneRedundant: cosmosZoneRedundant
   }
 }
 

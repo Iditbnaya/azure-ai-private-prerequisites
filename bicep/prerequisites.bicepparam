@@ -1,4 +1,4 @@
-using './customer-prerequisites.bicep'
+using './prerequisites.bicep'
 
 param location = 'swedencentral'
 param resourcePrefix = 'ailab'
