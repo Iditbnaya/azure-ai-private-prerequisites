@@ -2,7 +2,32 @@ targetScope = 'resourceGroup'
 
 import { namingStem, checkedResourceId } from 'modules-network-secured/deployment-functions.bicep'
 
-@description('Actual region of the VNet and regional data services.')
+@description('Select the actual VNet and data-service region. Confirm regional SKU, model and quota availability before deployment.')
+@allowed([
+  'australiaeast'
+  'brazilsouth'
+  'canadaeast'
+  'eastus'
+  'eastus2'
+  'francecentral'
+  'germanywestcentral'
+  'italynorth'
+  'japaneast'
+  'koreacentral'
+  'norwayeast'
+  'polandcentral'
+  'southafricanorth'
+  'southcentralus'
+  'southindia'
+  'spaincentral'
+  'swedencentral'
+  'switzerlandnorth'
+  'uaenorth'
+  'uksouth'
+  'westeurope'
+  'westus'
+  'westus3'
+])
 param location string
 @minLength(1)
 @maxLength(6)

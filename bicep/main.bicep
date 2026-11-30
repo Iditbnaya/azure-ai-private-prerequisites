@@ -2,7 +2,32 @@
 targetScope = 'resourceGroup'
 import { namingStem, checkedResourceId } from 'modules-network-secured/deployment-functions.bicep'
 
-@description('Location for all resources.')
+@description('Select the same region as Stage 1. Confirm regional SKU, model and quota availability before deployment.')
+@allowed([
+  'australiaeast'
+  'brazilsouth'
+  'canadaeast'
+  'eastus'
+  'eastus2'
+  'francecentral'
+  'germanywestcentral'
+  'italynorth'
+  'japaneast'
+  'koreacentral'
+  'norwayeast'
+  'polandcentral'
+  'southafricanorth'
+  'southcentralus'
+  'southindia'
+  'spaincentral'
+  'swedencentral'
+  'switzerlandnorth'
+  'uaenorth'
+  'uksouth'
+  'westeurope'
+  'westus'
+  'westus3'
+])
 param location string
 @minLength(1)
 @maxLength(6)
@@ -20,11 +45,12 @@ param namingMode string = 'normalized'
 param tags object = {}
 var resourceTags = union(tags, { workload: workload, environment: env, region: location, instance: instance })
 var stem = namingStem(workload, env, regionCode, instance)
-@description('Pin these names when migrating an existing deployment to normalized naming.')
-param accountNameOverride string = ''
-param projectNameOverride string = ''
+@description('Optional exact name for the Azure AI Foundry account resource, not your personal Azure account. Leave blank to generate a name. Keep the same name when redeploying.')
+param accountName string = ''
+@description('Optional exact name for the project inside the Azure AI Foundry account. Leave blank to generate a name. Keep the same name when redeploying.')
+param projectName string = ''
 
-@description('Name for your AI Services resource.')
+@description('Legacy prefix for generated account and data-service names. Account Name takes precedence for the account only.')
 @minLength(1)
 @maxLength(13)
 param aiServices string = 'aiservices'
@@ -49,11 +75,11 @@ var uniqueSuffix = substring(
   0,
   empty(deploymentTimestamp) ? 8 : 4
 )
-var accountName = !empty(accountNameOverride)
-  ? accountNameOverride
+var resolvedAccountName = !empty(accountName)
+  ? accountName
   : (namingMode == 'legacy' ? toLower('${aiServices}${uniqueSuffix}') : 'aif-${stem}')
 
-@description('Name for your project resource.')
+@description('Legacy project-name prefix, used only when namingMode is legacy and Project Name is blank.')
 param firstProjectName string = 'project'
 
 @description('This project will be a sub-resource of your account')
@@ -165,8 +191,8 @@ param cosmosBackupRetentionInHours int = 24
 @allowed(['Geo', 'Local', 'Zone'])
 param cosmosBackupStorageRedundancy string = 'Geo'
 
-var projectName = !empty(projectNameOverride)
-  ? projectNameOverride
+var resolvedProjectName = !empty(projectName)
+  ? projectName
   : (namingMode == 'legacy' ? toLower('${firstProjectName}${uniqueSuffix}') : 'proj-${stem}')
 param cosmosDBName string = namingMode == 'legacy'
   ? toLower('${aiServices}${substring(uniqueString('${resourceGroup().id}-${deploymentTimestamp}'), 0, empty(deploymentTimestamp) ? 8 : 4)}cosmosdb')
@@ -238,9 +264,9 @@ module vnet 'modules-network-secured/network-agent-vnet.bicep' = {
   Create the AI Services account and model deployment
 */
 module aiAccount 'modules-network-secured/ai-account-identity.bicep' = {
-  name: '${accountName}-${uniqueSuffix}-deployment'
+  name: '${resolvedAccountName}-${uniqueSuffix}-deployment'
   params: {
-    accountName: accountName
+    accountName: resolvedAccountName
     location: location
     modelName: modelName
     modelFormat: modelFormat
@@ -354,9 +380,9 @@ module privateEndpointAndDNS 'modules-network-secured/private-endpoint-and-dns.b
   Creates a new project (sub-resource of the AI Services account)
 */
 module aiProject 'modules-network-secured/ai-project-identity.bicep' = {
-  name: '${projectName}-${uniqueSuffix}-deployment'
+  name: '${resolvedProjectName}-${uniqueSuffix}-deployment'
   params: {
-    projectName: projectName
+    projectName: resolvedProjectName
     projectDescription: projectDescription
     displayName: displayName
     location: location

@@ -190,6 +190,28 @@ class TemplateTests(unittest.TestCase):
                 result = run_bicep("build-params", path, "--stdout")
                 self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_portal_region_choices_and_name_fields(self):
+        regions = self.templates["prerequisites"]["parameters"]["location"]["allowedValues"]
+        self.assertGreater(len(regions), 1)
+        template = self.templates["main"]
+        self.assertEqual(template["parameters"]["location"]["allowedValues"], regions)
+        for field, module, resolved in (
+            ("accountName", "aiAccount", "resolvedAccountName"),
+            ("projectName", "aiProject", "resolvedProjectName"),
+        ):
+            with self.subTest(field=field):
+                self.assertNotIn(f"{field}Override", template["parameters"])
+                parameter = template["parameters"][field]
+                self.assertEqual(parameter["defaultValue"], "")
+                self.assertIn("Leave blank", parameter["metadata"]["description"])
+                self.assertIn(f"parameters('{field}')", template["variables"][resolved])
+                deployment = template["resources"][module]
+                self.assertEqual(
+                    deployment["properties"]["parameters"][field]["value"],
+                    f"[variables('{resolved}')]",
+                )
+                self.assertIn(f"variables('{resolved}')", deployment["name"])
+
     def test_resolved_handoff_and_reused_dns_scope(self):
         zone = "privatelink.search.windows.net"
         dns_subscription = str(UUID(int=1))

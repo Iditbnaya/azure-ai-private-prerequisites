@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.44.1.10279",
-      "templateHash": "3741448316095059454"
+      "templateHash": "10661047930719152502"
     }
   },
   "functions": [
@@ -112,8 +112,33 @@
   "parameters": {
     "location": {
       "type": "string",
+      "allowedValues": [
+        "australiaeast",
+        "brazilsouth",
+        "canadaeast",
+        "eastus",
+        "eastus2",
+        "francecentral",
+        "germanywestcentral",
+        "italynorth",
+        "japaneast",
+        "koreacentral",
+        "norwayeast",
+        "polandcentral",
+        "southafricanorth",
+        "southcentralus",
+        "southindia",
+        "spaincentral",
+        "swedencentral",
+        "switzerlandnorth",
+        "uaenorth",
+        "uksouth",
+        "westeurope",
+        "westus",
+        "westus3"
+      ],
       "metadata": {
-        "description": "Actual region of the VNet and regional data services."
+        "description": "Select the actual VNet and data-service region. Confirm regional SKU, model and quota availability before deployment."
       }
     },
     "workload": {

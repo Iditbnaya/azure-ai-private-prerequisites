@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.44.1.10279",
-      "templateHash": "9225332635602246101"
+      "templateHash": "16931844922966033631"
     }
   },
   "functions": [
@@ -112,8 +112,33 @@
   "parameters": {
     "location": {
       "type": "string",
+      "allowedValues": [
+        "australiaeast",
+        "brazilsouth",
+        "canadaeast",
+        "eastus",
+        "eastus2",
+        "francecentral",
+        "germanywestcentral",
+        "italynorth",
+        "japaneast",
+        "koreacentral",
+        "norwayeast",
+        "polandcentral",
+        "southafricanorth",
+        "southcentralus",
+        "southindia",
+        "spaincentral",
+        "swedencentral",
+        "switzerlandnorth",
+        "uaenorth",
+        "uksouth",
+        "westeurope",
+        "westus",
+        "westus3"
+      ],
       "metadata": {
-        "description": "Location for all resources."
+        "description": "Select the same region as Stage 1. Confirm regional SKU, model and quota availability before deployment."
       }
     },
     "workload": {
@@ -155,16 +180,19 @@
       "type": "object",
       "defaultValue": {}
     },
-    "accountNameOverride": {
+    "accountName": {
       "type": "string",
       "defaultValue": "",
       "metadata": {
-        "description": "Pin these names when migrating an existing deployment to normalized naming."
+        "description": "Optional exact name for the Azure AI Foundry account resource, not your personal Azure account. Leave blank to generate a name. Keep the same name when redeploying."
       }
     },
-    "projectNameOverride": {
+    "projectName": {
       "type": "string",
-      "defaultValue": ""
+      "defaultValue": "",
+      "metadata": {
+        "description": "Optional exact name for the project inside the Azure AI Foundry account. Leave blank to generate a name. Keep the same name when redeploying."
+      }
     },
     "aiServices": {
       "type": "string",
@@ -172,7 +200,7 @@
       "minLength": 1,
       "maxLength": 13,
       "metadata": {
-        "description": "Name for your AI Services resource."
+        "description": "Legacy prefix for generated account and data-service names. Account Name takes precedence for the account only."
       }
     },
     "modelName": {
@@ -222,7 +250,7 @@
       "type": "string",
       "defaultValue": "project",
       "metadata": {
-        "description": "Name for your project resource."
+        "description": "Legacy project-name prefix, used only when namingMode is legacy and Project Name is blank."
       }
     },
     "projectDescription": {
@@ -498,8 +526,8 @@
     "resourceTags": "[union(parameters('tags'), createObject('workload', parameters('workload'), 'environment', parameters('env'), 'region', parameters('location'), 'instance', parameters('instance')))]",
     "stem": "[__bicep.namingStem(parameters('workload'), parameters('env'), parameters('regionCode'), parameters('instance'))]",
     "uniqueSuffix": "[substring(uniqueString(format('{0}-{1}', resourceGroup().id, parameters('deploymentTimestamp'))), 0, if(empty(parameters('deploymentTimestamp')), 8, 4))]",
-    "accountName": "[if(not(empty(parameters('accountNameOverride'))), parameters('accountNameOverride'), if(equals(parameters('namingMode'), 'legacy'), toLower(format('{0}{1}', parameters('aiServices'), variables('uniqueSuffix'))), format('aif-{0}', variables('stem'))))]",
-    "projectName": "[if(not(empty(parameters('projectNameOverride'))), parameters('projectNameOverride'), if(equals(parameters('namingMode'), 'legacy'), toLower(format('{0}{1}', parameters('firstProjectName'), variables('uniqueSuffix'))), format('proj-{0}', variables('stem'))))]",
+    "resolvedAccountName": "[if(not(empty(parameters('accountName'))), parameters('accountName'), if(equals(parameters('namingMode'), 'legacy'), toLower(format('{0}{1}', parameters('aiServices'), variables('uniqueSuffix'))), format('aif-{0}', variables('stem'))))]",
+    "resolvedProjectName": "[if(not(empty(parameters('projectName'))), parameters('projectName'), if(equals(parameters('namingMode'), 'legacy'), toLower(format('{0}{1}', parameters('firstProjectName'), variables('uniqueSuffix'))), format('proj-{0}', variables('stem'))))]",
     "storagePassedIn": "[not(equals(parameters('azureStorageAccountResourceId'), ''))]",
     "searchPassedIn": "[not(equals(parameters('aiSearchResourceId'), ''))]",
     "cosmosPassedIn": "[not(equals(parameters('azureCosmosDBAccountResourceId'), ''))]",
@@ -1673,7 +1701,7 @@
     "aiAccount": {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
-      "name": "[format('{0}-{1}-deployment', variables('accountName'), variables('uniqueSuffix'))]",
+      "name": "[format('{0}-{1}-deployment', variables('resolvedAccountName'), variables('uniqueSuffix'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -1681,7 +1709,7 @@
         "mode": "Incremental",
         "parameters": {
           "accountName": {
-            "value": "[variables('accountName')]"
+            "value": "[variables('resolvedAccountName')]"
           },
           "location": {
             "value": "[parameters('location')]"
@@ -3250,7 +3278,7 @@
     "aiProject": {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
-      "name": "[format('{0}-{1}-deployment', variables('projectName'), variables('uniqueSuffix'))]",
+      "name": "[format('{0}-{1}-deployment', variables('resolvedProjectName'), variables('uniqueSuffix'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -3258,7 +3286,7 @@
         "mode": "Incremental",
         "parameters": {
           "projectName": {
-            "value": "[variables('projectName')]"
+            "value": "[variables('resolvedProjectName')]"
           },
           "projectDescription": {
             "value": "[parameters('projectDescription')]"

@@ -18,6 +18,9 @@ environment-specific acceptance.
 
 Portal links execute the public repository's published `main` revision, not a
 local edit. Regenerate and review both JSON artifacts before publication.
+Both stages present `location` as a region dropdown; select the same region in
+both. These choices do not guarantee regional SKU/model availability or
+subscription quota.
 Stage 1 data services remain inaccessible until Stage 2 creates their private
 endpoints. Neither stage creates a client VM, VPN/ExpressRoute, peering,
 firewall, NAT, enterprise DNS forwarding, diagnostics platform or complete
@@ -72,8 +75,13 @@ Storage removes separators to meet Azure's lowercase alphanumeric naming rule,
 for example `staiprodswc01`. DNS zone FQDNs and required subnet names retain
 their service-defined forms. Endpoint types use `pe-aif`, `pe-srch`, `pe-st`
 and `pe-cosmos`. Names are deterministic, not automatically globally unique;
-choose an approved workload/instance or explicit name overrides and retain
+choose an approved workload/instance or explicit resource names and retain
 them for every rerun. No automatic collision retry or timestamp rotation occurs.
+
+Stage 2's **Account Name** (`accountName`) is the name of the Azure AI Foundry
+resource, not your personal Azure account. **Project Name** (`projectName`) is
+the name of the project inside that resource. Both are optional: leave them
+blank for generated names, or enter exact names and retain them on every rerun.
 
 Use separate deployment RGs, parameter copies, VNet ranges and preferably
 subscriptions for dev/prod. The supplied dev and prod examples use distinct
@@ -256,11 +264,14 @@ this repository. Deployment and shared-resource cleanup require explicit approva
   deployment, set `namingMode = 'legacy'` and retain original Stage 1
   `resourcePrefix`/`nameSuffix`/explicit names and Stage 2
   `aiServices`/`firstProjectName`/`deploymentTimestamp`. Alternatively pin
-  `accountNameOverride`, `projectNameOverride`, VNet/data names deliberately.
+  `accountName`, `projectName`, VNet/data names deliberately.
   Changing the seed, RG, workload or instance can create new resources, not
   rename the existing ones.
-  Use legacy mode for an in-place migration: account/project overrides alone
+  Use legacy mode for an in-place migration: explicit account/project names alone
   do not preserve endpoint, capability-host, route-table or role assignment names.
+- Stage 2's `accountNameOverride` and `projectNameOverride` parameters are now
+  `accountName` and `projectName`. Update these keys in existing private parameter
+  files; their values and blank-value naming behavior are unchanged.
 - Existing DNS RG mappings remain supported. Links are now explicitly managed
   even for reused zones. Older Stage 2 links used service/suffix names; populate
   `dnsZoneLinkNames` with the exact deployed names before migration.
