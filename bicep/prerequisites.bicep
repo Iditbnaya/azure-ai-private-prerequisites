@@ -1,6 +1,6 @@
 targetScope = 'resourceGroup'
 
-import { checkedResourceName, checkedResourceId } from 'modules-network-secured/deployment-functions.bicep'
+import { checkedNetworkName, checkedSearchName, checkedStorageName, checkedCosmosName, checkedResourceId } from 'modules-network-secured/deployment-functions.bicep'
 
 @description('Select the actual VNet and data-service region. Confirm regional SKU, model and quota availability before deployment.')
 @allowed([
@@ -40,29 +40,36 @@ param tags object = {}
 var resourceTags = union(tags, { workload: workload, environment: env, region: location })
 var deploymentSuffix = uniqueString(resourceGroup().id, deployment().name)
 
-@description('Exact VNet name. Required for creation or same-RG reuse; leave blank when existingVnetResourceId is supplied.')
+@description('VNet name: 2-64 letters, digits, underscores, periods or hyphens. Start with a letter/digit; end with a letter/digit/underscore. Example: vnet-ai-demo. Required unless existingVnetResourceId is supplied.')
+@maxLength(64)
 param vnetName string = ''
 @description('Legacy same-RG reuse switch. Prefer existingVnetResourceId for explicit cross-scope reuse.')
 param useExistingVnet bool = false
 param existingVnetResourceId string = ''
 param vnetAddressPrefix string = '10.77.0.0/23'
-@description('Exact agent subnet name. Keep the same name in both stages and on reruns.')
+@description('Agent subnet name: 1-80 letters, digits, underscores, periods or hyphens. Start with a letter/digit; end with a letter/digit/underscore. Keep the same name in both stages.')
 @minLength(1)
+@maxLength(80)
 param agentSubnetName string = 'agent-subnet'
-@description('Exact private endpoint subnet name. Keep the same name in both stages and on reruns.')
+@description('Private endpoint subnet name: 1-80 letters, digits, underscores, periods or hyphens. Start with a letter/digit; end with a letter/digit/underscore. Keep the same name in both stages.')
 @minLength(1)
+@maxLength(80)
 param peSubnetName string = 'pe-subnet'
 param agentSubnetPrefix string = '10.77.0.0/24'
 param peSubnetPrefix string = '10.77.1.0/26'
 param firewallPrivateIp string = ''
-@description('Exact route table name, required only when firewallPrivateIp is supplied. Keep the existing name on reruns.')
+@description('Route table name: 1-80 letters, digits, underscores, periods or hyphens. Start with a letter/digit; end with a letter/digit/underscore. Required only when firewallPrivateIp is supplied.')
+@maxLength(80)
 param routeTableName string = ''
 
-@description('Exact, globally unique Search service name (2-60 lowercase letters, digits or hyphens). Required for creation; ignored when aiSearchResourceId is supplied.')
+@description('Search name: 2-60 lowercase letters, digits or hyphens. First two and last characters must be letters/digits; no consecutive hyphens, uppercase letters, underscores or spaces. Example: ai-search-demo. Must be globally available. Leave blank when aiSearchResourceId is supplied.')
+@maxLength(60)
 param aiSearchName string = ''
-@description('Exact, globally unique storage account name (3-24 lowercase letters or digits). Required for creation; ignored when azureStorageAccountResourceId is supplied.')
+@description('Storage name: 3-24 lowercase letters or digits only; no uppercase letters, hyphens, underscores or spaces. Example: staidev123. Must be globally available. Leave blank when azureStorageAccountResourceId is supplied.')
+@maxLength(24)
 param azureStorageName string = ''
-@description('Exact, globally unique Cosmos DB account name (3-44 lowercase letters, digits or hyphens). Required for creation; ignored when azureCosmosDBAccountResourceId is supplied.')
+@description('Cosmos DB name: 3-44 lowercase letters, digits or hyphens; no uppercase letters, underscores or spaces. Example: cosmos-ai-demo. Must be globally available. Leave blank when azureCosmosDBAccountResourceId is supplied.')
+@maxLength(44)
 param cosmosDBName string = ''
 @description('Optional full ARM IDs for BYO services. Existing services are referenced without modification.')
 param aiSearchResourceId string = ''
@@ -111,10 +118,11 @@ param dnsZoneResourceGroupName string = resourceGroup().name
 param existingDnsZoneResourceIds object = {}
 @description('Legacy FQDN-to-RG mapping. Full IDs take precedence but must agree with this mapping if both are supplied.')
 param existingDnsZones object = {}
-@description('Exact VNet link name to use in each private DNS zone. Keep the existing name on reruns.')
+@description('DNS VNet link name: 1-80 letters, digits, underscores, periods or hyphens. Start with a letter/digit; end with a letter/digit/underscore. Example: ai-vnet-link. Keep the existing name on reruns.')
 @minLength(1)
+@maxLength(80)
 param dnsZoneLinkName string
-@description('Optional per-zone link names, keyed by zone FQDN. Takes precedence over dnsZoneLinkName for the specified zones.')
+@description('Optional per-zone link names, keyed by zone FQDN. Each name follows the same rules as dnsZoneLinkName and takes precedence for that zone.')
 param dnsZoneLinkNames object = {}
 @description('Prepare Foundry DNS zones in Stage 1 as well as the three data zones.')
 param includeAiDnsZones bool = false
@@ -141,7 +149,7 @@ module vnet 'modules-network-secured/network-agent-vnet.bicep' = {
   name: 'network-${deploymentSuffix}'
   params: {
     location: location
-    vnetName: empty(vnetId) ? checkedResourceName(vnetName, 'vnetName') : last(vnetParts)
+    vnetName: empty(vnetId) ? checkedNetworkName(vnetName, 'vnetName', 2, 64) : last(vnetParts)
     useExistingVnet: reuseVnet
     existingVnetSubscriptionId: empty(vnetId) ? subscription().subscriptionId : vnetParts[2]
     existingVnetResourceGroupName: empty(vnetId) ? resourceGroup().name : vnetParts[4]
@@ -169,9 +177,9 @@ module data 'modules-network-secured/standard-dependent-resources.bicep' = {
   name: 'data-prerequisites-${deploymentSuffix}'
   params: {
     location: location
-    aiSearchName: aiSearchName
-    azureStorageName: azureStorageName
-    cosmosDBName: cosmosDBName
+    aiSearchName: empty(aiSearchResourceId) ? checkedSearchName(aiSearchName) : aiSearchName
+    azureStorageName: empty(azureStorageAccountResourceId) ? checkedStorageName(azureStorageName) : azureStorageName
+    cosmosDBName: empty(azureCosmosDBAccountResourceId) ? checkedCosmosName(cosmosDBName) : cosmosDBName
     aiSearchResourceId: aiSearchResourceId
     azureStorageAccountResourceId: azureStorageAccountResourceId
     cosmosDBResourceId: azureCosmosDBAccountResourceId

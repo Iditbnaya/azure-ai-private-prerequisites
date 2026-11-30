@@ -67,9 +67,10 @@ default route.
 
 Choose resource names directly. There is no Naming Mode, Region Code or Instance
 field, and the templates do not add naming prefixes, suffixes or timestamps.
-Names are passed through unchanged; blank required names and surrounding
-whitespace are rejected. Azure still enforces each service's naming rules and
-global uniqueness where applicable. There is no automatic collision retry.
+Names are passed through unchanged, not automatically lowercased or repaired.
+The templates reject invalid names with field-specific errors. Azure still
+checks global availability, reserved names and service restrictions. There is
+no automatic collision retry.
 
 | Resources | Name inputs |
 |---|---|
@@ -89,6 +90,64 @@ Required DNS zone FQDNs, SKU/model identifiers and service-managed names are not
 arbitrary naming inputs. Internal deployment identifiers and role-assignment
 GUIDs remain generated; connection/DNS-group configuration names follow the
 chosen service names.
+
+### Which private endpoint name goes in each Stage 2 field?
+
+**Choose four distinct names for the private endpoints Stage 2 will create.**
+A private endpoint is a separate network resource that connects privately to a
+service. These fields are **not** asking for service names, resource IDs, DNS
+zone names or deployment names copied from Stage 1. Stage 1 does not create these
+private endpoints or the Foundry account.
+
+| Stage 2 field | Service it connects to | Example endpoint name you can choose |
+|---|---|---|
+| AI Account Private Endpoint Name (`aiAccountPrivateEndpointName`) | **Foundry** account created in Stage 2 using `accountName` | `pe-foundry` |
+| AI Search Private Endpoint Name (`aiSearchPrivateEndpointName`) | **Azure AI Search** service identified by Stage 1's `aiSearchResourceId` | `pe-search` |
+| Storage Private Endpoint Name (`storagePrivateEndpointName`) | **Storage Blob** service of the account identified by Stage 1's `azureStorageAccountResourceId` | `pe-storage` |
+| Cosmos DB Private Endpoint Name (`cosmosDBPrivateEndpointName`) | **Cosmos DB for NoSQL** account identified by Stage 1's `azureCosmosDBAccountResourceId` | `pe-cosmos` |
+
+If you create data services directly in Stage 2 instead of supplying Stage 1
+resource IDs, their endpoints connect to those new services instead. The examples
+are editable names, not defaults or existing resources to look up. Keep your
+chosen endpoint names unchanged on reruns. Separately, `peSubnetName` must match
+the **subnet name** used in Stage 1; it is not an individual endpoint name.
+
+### Name validation before deployment
+
+The standard **Deploy to Azure** form displays each name's rules in its help
+text and applies parameter length limits. It does not support custom regex
+validation while typing. Character checks run as template expressions, including
+checks on new data-service names in the top-level module inputs, rather than
+silently rewriting the names. Use **Review + create** or
+`az deployment group validate` before creating resources; do not continue after
+a validation error. Preflight is best effort, not a guarantee of deployment
+success or name availability. These changes have not been validated against a
+live portal deployment.
+
+| Name field | Allowed format | Example |
+|---|---|---|
+| Search service | 2-60 lowercase letters, digits or hyphens. First **two** and last characters must be letters/digits. No consecutive hyphens. | `ai-search-demo` |
+| Storage account | 3-24 lowercase letters or digits only. No hyphens, underscores or spaces. | `staidev123` |
+| Cosmos DB account | 3-44 lowercase letters, digits or hyphens. | `cosmos-ai-demo` |
+| Foundry account/custom subdomain | 2-64 letters, digits or hyphens. Start and end with a letter/digit. | `foundry-ai-demo` |
+| Foundry project | 2-64 letters, digits, underscores, periods or hyphens. Start with a letter/digit. | `agent-project` |
+| Project capability host | 1-255 letters, digits, underscores or hyphens. Start with a letter/digit. | `agent-host` |
+| VNet and private endpoints | 2-64 letters, digits, underscores, periods or hyphens. Start with a letter/digit; end with a letter/digit/underscore. | `vnet-ai-demo`, `pe-search` |
+| Subnets, route tables and DNS VNet links | 1-80 letters, digits, underscores, periods or hyphens. Start with a letter/digit; end with a letter/digit/underscore. | `agent-subnet`, `rt-agent`, `ai-vnet-link` |
+| Model deployment | Recommended convention: lowercase letters, digits and hyphens; the selected service/API validates deployment-specific restrictions. | `chat-prod` |
+
+All examples are illustrative, not reserved names. Search, Storage, Cosmos DB
+and the Foundry custom subdomain require globally available names. Uppercase
+letters are invalid for Search, Storage and Cosmos DB even though they are
+accepted by some other resource types. Supplying an existing resource ID bypasses
+new-name validation for that resource; it does not rename or change the resource.
+
+Sources: [Search naming rules](https://learn.microsoft.com/rest/api/searchservice/naming-rules),
+[Azure resource naming rules](https://learn.microsoft.com/azure/azure-resource-manager/management/resource-name-rules),
+[Cosmos DB account names](https://learn.microsoft.com/azure/cosmos-db/how-to-create-account),
+[project schema](https://learn.microsoft.com/azure/templates/microsoft.cognitiveservices/2025-04-01-preview/accounts/projects),
+[capability-host schema](https://learn.microsoft.com/azure/templates/microsoft.cognitiveservices/2025-04-01-preview/accounts/projects/capabilityhosts),
+and [preflight validation](https://learn.microsoft.com/azure/azure-resource-manager/bicep/deploy-preflight).
 
 Stage 2's **Account Name** (`accountName`) is the name of the Azure AI Foundry
 resource, not your personal Azure account. **Project Name** (`projectName`) is
@@ -183,8 +242,32 @@ are configuration, not additional outputs. Reuse Stage 1's three data-zone IDs
 in Stage 2; supply AI-zone IDs too if Stage 1 created them. Stage 2 creates a new
 Foundry account/project/model; it is not an existing-account upgrade template.
 
+Deployment names can be generated by the portal. This read-only lookup discovers
+the most recent **successful Stage 1** deployment in the selected subscription/RG,
+using its Stage 1-only `includeAiDnsZones` parameter and handoff outputs to exclude
+Stage 2 and nested deployments. If the RG contains multiple Stage 1 deployments,
+check the selected name before copying its outputs.
+
 ```powershell
-$outputs = az deployment group show --subscription $subscription --resource-group $resourceGroup --name private-ai-prerequisites --query properties.outputs -o json | ConvertFrom-Json
+$subscription = '<subscriptionId>'
+$resourceGroup = '<resourceGroup>'
+$stage1Query = "[?properties.provisioningState == 'Succeeded' && " +
+    "properties.parameters.includeAiDnsZones != null && " +
+    "properties.outputs.existingVnetResourceId != null && " +
+    "properties.outputs.aiSearchResourceId != null] | " +
+    "sort_by(@, &properties.timestamp) | [-1].name"
+$deploymentName = az deployment group list --subscription $subscription --resource-group $resourceGroup --query $stage1Query -o tsv
+if ($LASTEXITCODE -ne 0) { throw 'Could not list Stage 1 deployments.' }
+if ([string]::IsNullOrWhiteSpace($deploymentName)) {
+    throw 'No successful Stage 1 deployment was found in the selected subscription/resource group.'
+}
+Write-Host "Using Stage 1 deployment: $deploymentName"
+$outputsJson = az deployment group show --subscription $subscription --resource-group $resourceGroup --name $deploymentName --query properties.outputs -o json
+if ($LASTEXITCODE -ne 0) { throw 'Could not retrieve Stage 1 deployment outputs.' }
+$outputs = $outputsJson | ConvertFrom-Json -ErrorAction Stop
+if ($null -eq $outputs -or @($outputs.PSObject.Properties).Count -eq 0) {
+    throw 'The selected deployment has no outputs.'
+}
 # Inspect locally and copy each .value into the reviewed Stage 2 private file.
 $outputs | ConvertTo-Json -Depth 10
 ```

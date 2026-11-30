@@ -1,6 +1,16 @@
 // Adapted from microsoft-foundry/foundry-samples Template 15.
 targetScope = 'resourceGroup'
-import { checkedResourceName, checkedResourceId } from 'modules-network-secured/deployment-functions.bicep'
+import {
+  checkedResourceName
+  checkedResourceId
+  checkedSearchName
+  checkedStorageName
+  checkedCosmosName
+  checkedFoundryAccountName
+  checkedProjectName
+  checkedCapabilityHostName
+  checkedNetworkName
+} from 'modules-network-secured/deployment-functions.bicep'
 
 @description('Select the same region as Stage 1. Confirm regional SKU, model and quota availability before deployment.')
 @allowed([
@@ -38,16 +48,17 @@ param env string = 'prod'
 @description('Additional policy tags. Workload, environment and region tags are enforced by the template.')
 param tags object = {}
 var resourceTags = union(tags, { workload: workload, environment: env, region: location })
-@description('Exact name for the Azure AI Foundry account resource, not your personal Azure account. Also used for its custom subdomain; choose a globally unique name and retain it on reruns.')
+@description('Exact name for the Foundry account: 2-64 letters, digits or hyphens; start and end with a letter/digit. No underscores, periods or spaces. Example: foundry-ai-demo. Also used for its globally available custom subdomain, not your personal Azure account.')
 @minLength(2)
 @maxLength(64)
 param accountName string
-@description('Exact name for the project inside the Azure AI Foundry account. Keep the same name when redeploying.')
-@minLength(1)
+@description('Exact name for the project: 2-64 letters, digits, underscores, periods or hyphens; start with a letter/digit. Example: agent-project. Unique within the Foundry account; retain it on reruns.')
+@minLength(2)
+@maxLength(64)
 param projectName string
 
 // Model deployment parameters
-@description('Exact name for your model deployment. This is separate from the catalog Model Name below.')
+@description('Exact name for your model deployment, separate from the catalog Model Name. Recommended convention: lowercase letters, digits and hyphens, for example chat-prod. Azure validates deployment-specific restrictions.')
 @minLength(1)
 param modelDeploymentName string
 @description('The name of the model you want to deploy')
@@ -63,8 +74,8 @@ param modelSkuName string = 'GlobalStandard'
 param modelCapacity int = 30
 
 var uniqueSuffix = uniqueString(resourceGroup().id, deployment().name)
-var resolvedAccountName = checkedResourceName(accountName, 'accountName')
-var resolvedProjectName = checkedResourceName(projectName, 'projectName')
+var resolvedAccountName = checkedFoundryAccountName(accountName)
+var resolvedProjectName = checkedProjectName(projectName)
 
 @description('This project will be a sub-resource of your account')
 param projectDescription string = 'A project for the AI Foundry account with network secured deployed Agent'
@@ -73,15 +84,18 @@ param projectDescription string = 'A project for the AI Foundry account with net
 param displayName string = 'network secured agent project'
 
 // Virtual Network parameters
-@description('Exact VNet name, required for creation. Leave blank when reusing Stage 1 through existingVnetResourceId.')
+@description('VNet name: 2-64 letters, digits, underscores, periods or hyphens. Start with a letter/digit; end with a letter/digit/underscore. Example: vnet-ai-demo. Leave blank when existingVnetResourceId is supplied.')
+@maxLength(64)
 param vnetName string = ''
 
-@description('The name of Agents Subnet')
+@description('Agent subnet name: 1-80 letters, digits, underscores, periods or hyphens. Start with a letter/digit; end with a letter/digit/underscore. Match Stage 1.')
 @minLength(1)
+@maxLength(80)
 param agentSubnetName string = 'agent-subnet'
 
-@description('The name of Private Endpoint subnet')
+@description('Private endpoint subnet name: 1-80 letters, digits, underscores, periods or hyphens. Start with a letter/digit; end with a letter/digit/underscore. Match Stage 1.')
 @minLength(1)
+@maxLength(80)
 param peSubnetName string = 'pe-subnet'
 
 // Existing resources
@@ -108,10 +122,11 @@ param azureCosmosDBAccountResourceId string = ''
 param dnsZonesSubscriptionId string = ''
 param dnsZoneResourceGroupName string = resourceGroup().name
 param existingDnsZoneResourceIds object = {}
-@description('Exact VNet link name to use in each private DNS zone. Match Stage 1 and retain it on reruns.')
+@description('DNS VNet link name: 1-80 letters, digits, underscores, periods or hyphens. Start with a letter/digit; end with a letter/digit/underscore. Example: ai-vnet-link. Match Stage 1.')
 @minLength(1)
+@maxLength(80)
 param dnsZoneLinkName string
-@description('Optional per-zone link names, keyed by zone FQDN. Takes precedence over dnsZoneLinkName for the specified zones.')
+@description('Optional per-zone link names, keyed by zone FQDN. Each name follows the same rules as dnsZoneLinkName and takes precedence for that zone.')
 param dnsZoneLinkNames object = {}
 
 @description('Object mapping DNS zone names to their resource group')
@@ -136,20 +151,25 @@ param dnsZoneNames array = [
 
 @description('Existing firewall private IP. Empty creates no UDR; both subnets remain private.')
 param firewallPrivateIp string = ''
-@description('Exact route table name, required only when firewallPrivateIp is supplied. Match Stage 1 and retain it on reruns.')
+@description('Route table name: 1-80 letters, digits, underscores, periods or hyphens. Start with a letter/digit; end with a letter/digit/underscore. Required only when firewallPrivateIp is supplied; match Stage 1.')
+@maxLength(80)
 param routeTableName string = ''
 
-@description('Exact name for the Foundry account private endpoint.')
-@minLength(1)
+@description('Choose a name for the NEW Foundry (AI account) private endpoint created in Stage 2, such as pe-foundry. It connects to the Foundry account specified by Account Name, not a Stage 1 resource. Enter an endpoint name, not a service name or resource ID. Use 2-64 letters, digits, underscores, periods or hyphens; start with a letter/digit and end with a letter/digit/underscore. Keep this name on reruns.')
+@minLength(2)
+@maxLength(64)
 param aiAccountPrivateEndpointName string
-@description('Exact name for the Search private endpoint.')
-@minLength(1)
+@description('Choose a name for the NEW Azure AI Search private endpoint created in Stage 2, such as pe-search. It connects to the configured Search service; do not copy its Stage 1 service name or resource ID here. Use 2-64 letters, digits, underscores, periods or hyphens; start with a letter/digit and end with a letter/digit/underscore. Keep this name on reruns.')
+@minLength(2)
+@maxLength(64)
 param aiSearchPrivateEndpointName string
-@description('Exact name for the storage Blob private endpoint.')
-@minLength(1)
+@description('Choose a name for the NEW Storage Blob private endpoint created in Stage 2, such as pe-storage. It connects to the configured storage account; do not copy its Stage 1 account name or resource ID here. Use 2-64 letters, digits, underscores, periods or hyphens; start with a letter/digit and end with a letter/digit/underscore. Keep this name on reruns.')
+@minLength(2)
+@maxLength(64)
 param storagePrivateEndpointName string
-@description('Exact name for the Cosmos DB private endpoint.')
-@minLength(1)
+@description('Choose a name for the NEW Cosmos DB private endpoint created in Stage 2, such as pe-cosmos. It connects to the configured Cosmos DB account (NoSQL/Sql); do not copy its Stage 1 account name or resource ID here. This is separate from the Foundry endpoint. Use 2-64 letters, digits, underscores, periods or hyphens; start with a letter/digit and end with a letter/digit/underscore. Keep this name on reruns.')
+@minLength(2)
+@maxLength(64)
 param cosmosDBPrivateEndpointName string
 
 @description('Search replicas. Three supports query and indexing availability; validate regional capacity and SKU limits.')
@@ -194,11 +214,14 @@ param cosmosBackupRetentionInHours int = 24
 @allowed(['Geo', 'Local', 'Zone'])
 param cosmosBackupStorageRedundancy string = 'Geo'
 
-@description('Exact, globally unique Cosmos DB account name (3-44 lowercase letters, digits or hyphens). Required for creation; ignored when azureCosmosDBAccountResourceId is supplied.')
+@description('Cosmos DB name: 3-44 lowercase letters, digits or hyphens; no uppercase letters, underscores or spaces. Example: cosmos-ai-demo. Must be globally available. Leave blank when azureCosmosDBAccountResourceId is supplied.')
+@maxLength(44)
 param cosmosDBName string = ''
-@description('Exact, globally unique Search service name (2-60 lowercase letters, digits or hyphens). Required for creation; ignored when aiSearchResourceId is supplied.')
+@description('Search name: 2-60 lowercase letters, digits or hyphens. First two and last characters must be letters/digits; no consecutive hyphens, uppercase letters, underscores or spaces. Example: ai-search-demo. Must be globally available. Leave blank when aiSearchResourceId is supplied.')
+@maxLength(60)
 param aiSearchName string = ''
-@description('Exact, globally unique storage account name (3-24 lowercase letters or digits). Required for creation; ignored when azureStorageAccountResourceId is supplied.')
+@description('Storage name: 3-24 lowercase letters or digits only; no uppercase letters, hyphens, underscores or spaces. Example: staidev123. Must be globally available. Leave blank when azureStorageAccountResourceId is supplied.')
+@maxLength(24)
 param azureStorageName string = ''
 
 // Check if existing resources have been passed in
@@ -222,15 +245,16 @@ var azureStorageResourceGroupName = storagePassedIn ? storageParts[4] : resource
 var vnetParts = split(checkedResourceId(existingVnetResourceId, 'Microsoft.Network/virtualNetworks'), '/')
 var vnetSubscriptionId = existingVnetPassedIn ? vnetParts[2] : subscription().subscriptionId
 var vnetResourceGroupName = existingVnetPassedIn ? vnetParts[4] : resourceGroup().name
-var resolvedVnetName = existingVnetPassedIn ? last(vnetParts) : checkedResourceName(vnetName, 'vnetName')
+var resolvedVnetName = existingVnetPassedIn ? last(vnetParts) : checkedNetworkName(vnetName, 'vnetName', 2, 64)
 
 // Resolve DNS zones subscription ID
 var resolvedDnsZonesSubscriptionId = empty(dnsZonesSubscriptionId)
   ? subscription().subscriptionId
   : dnsZonesSubscriptionId
 
-@description('The name of the project capability host to be created')
+@description('Capability host name: 1-255 letters, digits, underscores or hyphens; start with a letter/digit. No periods or spaces. Example: agent-host.')
 @minLength(1)
+@maxLength(255)
 param projectCapHost string
 
 // Create Virtual Network and Subnets
@@ -289,9 +313,9 @@ module aiDependencies 'modules-network-secured/standard-dependent-resources.bice
   name: 'dependencies-${uniqueSuffix}-deployment'
   params: {
     location: location
-    azureStorageName: azureStorageName
-    aiSearchName: aiSearchName
-    cosmosDBName: cosmosDBName
+    azureStorageName: storagePassedIn ? azureStorageName : checkedStorageName(azureStorageName)
+    aiSearchName: searchPassedIn ? aiSearchName : checkedSearchName(aiSearchName)
+    cosmosDBName: cosmosPassedIn ? cosmosDBName : checkedCosmosName(cosmosDBName)
     aiSearchResourceId: aiSearchResourceId
     aiSearchExists: searchPassedIn
     azureStorageAccountResourceId: azureStorageAccountResourceId
@@ -315,24 +339,6 @@ module aiDependencies 'modules-network-secured/standard-dependent-resources.bice
     tags: resourceTags
   }
   dependsOn: [validateExistingResources]
-}
-
-resource storage 'Microsoft.Storage/storageAccounts@2022-05-01' existing = {
-  name: aiDependencies.outputs.azureStorageName
-  scope: resourceGroup(azureStorageSubscriptionId, azureStorageResourceGroupName)
-}
-
-resource aiSearch 'Microsoft.Search/searchServices@2023-11-01' existing = {
-  name: aiDependencies.outputs.aiSearchName
-  scope: resourceGroup(
-    aiDependencies.outputs.aiSearchServiceSubscriptionId,
-    aiDependencies.outputs.aiSearchServiceResourceGroupName
-  )
-}
-
-resource cosmosDB 'Microsoft.DocumentDB/databaseAccounts@2024-11-15' existing = {
-  name: aiDependencies.outputs.cosmosDBName
-  scope: resourceGroup(cosmosDBSubscriptionId, cosmosDBResourceGroupName)
 }
 
 // Private Endpoint and DNS Configuration
@@ -361,17 +367,17 @@ module privateEndpointAndDNS 'modules-network-secured/private-endpoint-and-dns.b
     dnsZoneLinkName: dnsZoneLinkName
     dnsZoneLinkNames: dnsZoneLinkNames
     dnsZoneNames: dnsZoneNames
-    aiAccountPrivateEndpointName: checkedResourceName(aiAccountPrivateEndpointName, 'aiAccountPrivateEndpointName')
-    aiSearchPrivateEndpointName: checkedResourceName(aiSearchPrivateEndpointName, 'aiSearchPrivateEndpointName')
-    storagePrivateEndpointName: checkedResourceName(storagePrivateEndpointName, 'storagePrivateEndpointName')
-    cosmosDBPrivateEndpointName: checkedResourceName(cosmosDBPrivateEndpointName, 'cosmosDBPrivateEndpointName')
+    aiAccountPrivateEndpointName: checkedNetworkName(
+      aiAccountPrivateEndpointName,
+      'aiAccountPrivateEndpointName',
+      2,
+      64
+    )
+    aiSearchPrivateEndpointName: checkedNetworkName(aiSearchPrivateEndpointName, 'aiSearchPrivateEndpointName', 2, 64)
+    storagePrivateEndpointName: checkedNetworkName(storagePrivateEndpointName, 'storagePrivateEndpointName', 2, 64)
+    cosmosDBPrivateEndpointName: checkedNetworkName(cosmosDBPrivateEndpointName, 'cosmosDBPrivateEndpointName', 2, 64)
     tags: resourceTags
   }
-  dependsOn: [
-    aiSearch
-    storage
-    cosmosDB
-  ]
 }
 
 /*
@@ -398,9 +404,6 @@ module aiProject 'modules-network-secured/ai-project-identity.bicep' = {
   }
   dependsOn: [
     privateEndpointAndDNS
-    cosmosDB
-    aiSearch
-    storage
   ]
 }
 
@@ -422,7 +425,6 @@ module storageAccountRoleAssignment 'modules-network-secured/azure-storage-accou
     projectPrincipalId: aiProject.outputs.projectPrincipalId
   }
   dependsOn: [
-    storage
     privateEndpointAndDNS
   ]
 }
@@ -436,7 +438,6 @@ module cosmosAccountRoleAssignments 'modules-network-secured/cosmosdb-account-ro
     projectPrincipalId: aiProject.outputs.projectPrincipalId
   }
   dependsOn: [
-    cosmosDB
     privateEndpointAndDNS
   ]
 }
@@ -450,7 +451,6 @@ module aiSearchRoleAssignments 'modules-network-secured/ai-search-role-assignmen
     projectPrincipalId: aiProject.outputs.projectPrincipalId
   }
   dependsOn: [
-    aiSearch
     privateEndpointAndDNS
   ]
 }
@@ -464,12 +464,9 @@ module addProjectCapabilityHost 'modules-network-secured/add-project-capability-
     cosmosDBConnection: aiProject.outputs.cosmosDBConnection
     azureStorageConnection: aiProject.outputs.azureStorageConnection
     aiSearchConnection: aiProject.outputs.aiSearchConnection
-    projectCapHost: checkedResourceName(projectCapHost, 'projectCapHost')
+    projectCapHost: checkedCapabilityHostName(projectCapHost)
   }
   dependsOn: [
-    aiSearch
-    storage
-    cosmosDB
     privateEndpointAndDNS
     cosmosAccountRoleAssignments
     storageAccountRoleAssignment

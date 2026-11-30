@@ -6,13 +6,110 @@
     "_generator": {
       "name": "bicep",
       "version": "0.44.1.10279",
-      "templateHash": "15186747117873958513"
+      "templateHash": "16982880550789648932"
     }
   },
   "functions": [
     {
       "namespace": "__bicep",
       "members": {
+        "checkedCapabilityHostName": {
+          "parameters": [
+            {
+              "type": "string",
+              "name": "value"
+            }
+          ],
+          "output": {
+            "type": "string",
+            "value": "[if(and(_1.nameCharactersMatch(parameters('value'), 1, 255, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-'), not(contains('_-', take(parameters('value'), 1)))), parameters('value'), fail('projectCapHost must be 1-255 letters, digits, underscores or hyphens and start with a letter or digit. Example: agent-host.'))]"
+          },
+          "metadata": {
+            "__bicep_imported_from!": {
+              "sourceTemplate": "modules-network-secured/deployment-functions.bicep"
+            }
+          }
+        },
+        "checkedCosmosName": {
+          "parameters": [
+            {
+              "type": "string",
+              "name": "value"
+            }
+          ],
+          "output": {
+            "type": "string",
+            "value": "[if(_1.nameCharactersMatch(parameters('value'), 3, 44, 'abcdefghijklmnopqrstuvwxyz0123456789-'), parameters('value'), fail('cosmosDBName must be 3-44 lowercase letters, digits or hyphens. Example: cosmos-ai-demo.'))]"
+          },
+          "metadata": {
+            "__bicep_imported_from!": {
+              "sourceTemplate": "modules-network-secured/deployment-functions.bicep"
+            }
+          }
+        },
+        "checkedFoundryAccountName": {
+          "parameters": [
+            {
+              "type": "string",
+              "name": "value"
+            }
+          ],
+          "output": {
+            "type": "string",
+            "value": "[if(and(and(_1.nameCharactersMatch(parameters('value'), 2, 64, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-'), not(startsWith(parameters('value'), '-'))), not(endsWith(parameters('value'), '-'))), parameters('value'), fail('accountName must be 2-64 letters, digits or hyphens and start and end with a letter or digit. It is also used for the custom subdomain. Example: foundry-ai-demo.'))]"
+          },
+          "metadata": {
+            "__bicep_imported_from!": {
+              "sourceTemplate": "modules-network-secured/deployment-functions.bicep"
+            }
+          }
+        },
+        "checkedNetworkName": {
+          "parameters": [
+            {
+              "type": "string",
+              "name": "value"
+            },
+            {
+              "type": "string",
+              "name": "parameterName"
+            },
+            {
+              "type": "int",
+              "name": "minimum"
+            },
+            {
+              "type": "int",
+              "name": "maximum"
+            }
+          ],
+          "output": {
+            "type": "string",
+            "value": "[if(and(and(and(_1.nameCharactersMatch(parameters('value'), parameters('minimum'), parameters('maximum'), 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-'), not(contains('_.-', take(parameters('value'), 1)))), not(endsWith(parameters('value'), '.'))), not(endsWith(parameters('value'), '-'))), parameters('value'), fail(format('{0} must be {1}-{2} letters, digits, underscores, periods or hyphens; start with a letter or digit and end with a letter, digit or underscore.', parameters('parameterName'), parameters('minimum'), parameters('maximum'))))]"
+          },
+          "metadata": {
+            "__bicep_imported_from!": {
+              "sourceTemplate": "modules-network-secured/deployment-functions.bicep"
+            }
+          }
+        },
+        "checkedProjectName": {
+          "parameters": [
+            {
+              "type": "string",
+              "name": "value"
+            }
+          ],
+          "output": {
+            "type": "string",
+            "value": "[if(and(_1.nameCharactersMatch(parameters('value'), 2, 64, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-'), not(contains('_.-', take(parameters('value'), 1)))), parameters('value'), fail('projectName must be 2-64 letters, digits, underscores, periods or hyphens and start with a letter or digit. Example: agent-project.'))]"
+          },
+          "metadata": {
+            "__bicep_imported_from!": {
+              "sourceTemplate": "modules-network-secured/deployment-functions.bicep"
+            }
+          }
+        },
         "checkedResourceId": {
           "parameters": [
             {
@@ -54,12 +151,75 @@
               "sourceTemplate": "modules-network-secured/deployment-functions.bicep"
             }
           }
+        },
+        "checkedSearchName": {
+          "parameters": [
+            {
+              "type": "string",
+              "name": "value"
+            }
+          ],
+          "output": {
+            "type": "string",
+            "value": "[if(and(and(and(_1.nameCharactersMatch(parameters('value'), 2, 60, 'abcdefghijklmnopqrstuvwxyz0123456789-'), not(contains(take(parameters('value'), 2), '-'))), not(endsWith(parameters('value'), '-'))), not(contains(parameters('value'), '--'))), parameters('value'), fail('aiSearchName must be 2-60 lowercase letters, digits or hyphens. The first two and last characters must be letters or digits; consecutive hyphens are not allowed. Example: ai-search-demo.'))]"
+          },
+          "metadata": {
+            "__bicep_imported_from!": {
+              "sourceTemplate": "modules-network-secured/deployment-functions.bicep"
+            }
+          }
+        },
+        "checkedStorageName": {
+          "parameters": [
+            {
+              "type": "string",
+              "name": "value"
+            }
+          ],
+          "output": {
+            "type": "string",
+            "value": "[if(_1.nameCharactersMatch(parameters('value'), 3, 24, 'abcdefghijklmnopqrstuvwxyz0123456789'), parameters('value'), fail('azureStorageName must be 3-24 lowercase letters or digits, without hyphens, underscores or spaces. Example: staidev123.'))]"
+          },
+          "metadata": {
+            "__bicep_imported_from!": {
+              "sourceTemplate": "modules-network-secured/deployment-functions.bicep"
+            }
+          }
         }
       }
     },
     {
       "namespace": "_1",
       "members": {
+        "nameCharactersMatch": {
+          "parameters": [
+            {
+              "type": "string",
+              "name": "value"
+            },
+            {
+              "type": "int",
+              "name": "minimum"
+            },
+            {
+              "type": "int",
+              "name": "maximum"
+            },
+            {
+              "type": "string",
+              "name": "characters"
+            }
+          ],
+          "output": {
+            "type": "bool",
+            "value": "[if(and(greaterOrEquals(length(parameters('value')), parameters('minimum')), lessOrEquals(length(parameters('value')), parameters('maximum'))), empty(filter(range(0, length(parameters('value'))), lambda('i', not(contains(parameters('characters'), substring(parameters('value'), lambdaVariables('i'), 1)))))), false())]"
+          },
+          "metadata": {
+            "__bicep_imported_from!": {
+              "sourceTemplate": "modules-network-secured/deployment-functions.bicep"
+            }
+          }
+        },
         "validIdParts": {
           "parameters": [
             {
@@ -146,21 +306,22 @@
       "minLength": 2,
       "maxLength": 64,
       "metadata": {
-        "description": "Exact name for the Azure AI Foundry account resource, not your personal Azure account. Also used for its custom subdomain; choose a globally unique name and retain it on reruns."
+        "description": "Exact name for the Foundry account: 2-64 letters, digits or hyphens; start and end with a letter/digit. No underscores, periods or spaces. Example: foundry-ai-demo. Also used for its globally available custom subdomain, not your personal Azure account."
       }
     },
     "projectName": {
       "type": "string",
-      "minLength": 1,
+      "minLength": 2,
+      "maxLength": 64,
       "metadata": {
-        "description": "Exact name for the project inside the Azure AI Foundry account. Keep the same name when redeploying."
+        "description": "Exact name for the project: 2-64 letters, digits, underscores, periods or hyphens; start with a letter/digit. Example: agent-project. Unique within the Foundry account; retain it on reruns."
       }
     },
     "modelDeploymentName": {
       "type": "string",
       "minLength": 1,
       "metadata": {
-        "description": "Exact name for your model deployment. This is separate from the catalog Model Name below."
+        "description": "Exact name for your model deployment, separate from the catalog Model Name. Recommended convention: lowercase letters, digits and hyphens, for example chat-prod. Azure validates deployment-specific restrictions."
       }
     },
     "modelName": {
@@ -216,24 +377,27 @@
     "vnetName": {
       "type": "string",
       "defaultValue": "",
+      "maxLength": 64,
       "metadata": {
-        "description": "Exact VNet name, required for creation. Leave blank when reusing Stage 1 through existingVnetResourceId."
+        "description": "VNet name: 2-64 letters, digits, underscores, periods or hyphens. Start with a letter/digit; end with a letter/digit/underscore. Example: vnet-ai-demo. Leave blank when existingVnetResourceId is supplied."
       }
     },
     "agentSubnetName": {
       "type": "string",
       "defaultValue": "agent-subnet",
       "minLength": 1,
+      "maxLength": 80,
       "metadata": {
-        "description": "The name of Agents Subnet"
+        "description": "Agent subnet name: 1-80 letters, digits, underscores, periods or hyphens. Start with a letter/digit; end with a letter/digit/underscore. Match Stage 1."
       }
     },
     "peSubnetName": {
       "type": "string",
       "defaultValue": "pe-subnet",
       "minLength": 1,
+      "maxLength": 80,
       "metadata": {
-        "description": "The name of Private Endpoint subnet"
+        "description": "Private endpoint subnet name: 1-80 letters, digits, underscores, periods or hyphens. Start with a letter/digit; end with a letter/digit/underscore. Match Stage 1."
       }
     },
     "existingVnetResourceId": {
@@ -303,15 +467,16 @@
     "dnsZoneLinkName": {
       "type": "string",
       "minLength": 1,
+      "maxLength": 80,
       "metadata": {
-        "description": "Exact VNet link name to use in each private DNS zone. Match Stage 1 and retain it on reruns."
+        "description": "DNS VNet link name: 1-80 letters, digits, underscores, periods or hyphens. Start with a letter/digit; end with a letter/digit/underscore. Example: ai-vnet-link. Match Stage 1."
       }
     },
     "dnsZoneLinkNames": {
       "type": "object",
       "defaultValue": {},
       "metadata": {
-        "description": "Optional per-zone link names, keyed by zone FQDN. Takes precedence over dnsZoneLinkName for the specified zones."
+        "description": "Optional per-zone link names, keyed by zone FQDN. Each name follows the same rules as dnsZoneLinkName and takes precedence for that zone."
       }
     },
     "existingDnsZones": {
@@ -352,36 +517,41 @@
     "routeTableName": {
       "type": "string",
       "defaultValue": "",
+      "maxLength": 80,
       "metadata": {
-        "description": "Exact route table name, required only when firewallPrivateIp is supplied. Match Stage 1 and retain it on reruns."
+        "description": "Route table name: 1-80 letters, digits, underscores, periods or hyphens. Start with a letter/digit; end with a letter/digit/underscore. Required only when firewallPrivateIp is supplied; match Stage 1."
       }
     },
     "aiAccountPrivateEndpointName": {
       "type": "string",
-      "minLength": 1,
+      "minLength": 2,
+      "maxLength": 64,
       "metadata": {
-        "description": "Exact name for the Foundry account private endpoint."
+        "description": "Choose a name for the NEW Foundry (AI account) private endpoint created in Stage 2, such as pe-foundry. It connects to the Foundry account specified by Account Name, not a Stage 1 resource. Enter an endpoint name, not a service name or resource ID. Use 2-64 letters, digits, underscores, periods or hyphens; start with a letter/digit and end with a letter/digit/underscore. Keep this name on reruns."
       }
     },
     "aiSearchPrivateEndpointName": {
       "type": "string",
-      "minLength": 1,
+      "minLength": 2,
+      "maxLength": 64,
       "metadata": {
-        "description": "Exact name for the Search private endpoint."
+        "description": "Choose a name for the NEW Azure AI Search private endpoint created in Stage 2, such as pe-search. It connects to the configured Search service; do not copy its Stage 1 service name or resource ID here. Use 2-64 letters, digits, underscores, periods or hyphens; start with a letter/digit and end with a letter/digit/underscore. Keep this name on reruns."
       }
     },
     "storagePrivateEndpointName": {
       "type": "string",
-      "minLength": 1,
+      "minLength": 2,
+      "maxLength": 64,
       "metadata": {
-        "description": "Exact name for the storage Blob private endpoint."
+        "description": "Choose a name for the NEW Storage Blob private endpoint created in Stage 2, such as pe-storage. It connects to the configured storage account; do not copy its Stage 1 account name or resource ID here. Use 2-64 letters, digits, underscores, periods or hyphens; start with a letter/digit and end with a letter/digit/underscore. Keep this name on reruns."
       }
     },
     "cosmosDBPrivateEndpointName": {
       "type": "string",
-      "minLength": 1,
+      "minLength": 2,
+      "maxLength": 64,
       "metadata": {
-        "description": "Exact name for the Cosmos DB private endpoint."
+        "description": "Choose a name for the NEW Cosmos DB private endpoint created in Stage 2, such as pe-cosmos. It connects to the configured Cosmos DB account (NoSQL/Sql); do not copy its Stage 1 account name or resource ID here. This is separate from the Foundry endpoint. Use 2-64 letters, digits, underscores, periods or hyphens; start with a letter/digit and end with a letter/digit/underscore. Keep this name on reruns."
       }
     },
     "searchReplicaCount": {
@@ -498,37 +668,41 @@
     "cosmosDBName": {
       "type": "string",
       "defaultValue": "",
+      "maxLength": 44,
       "metadata": {
-        "description": "Exact, globally unique Cosmos DB account name (3-44 lowercase letters, digits or hyphens). Required for creation; ignored when azureCosmosDBAccountResourceId is supplied."
+        "description": "Cosmos DB name: 3-44 lowercase letters, digits or hyphens; no uppercase letters, underscores or spaces. Example: cosmos-ai-demo. Must be globally available. Leave blank when azureCosmosDBAccountResourceId is supplied."
       }
     },
     "aiSearchName": {
       "type": "string",
       "defaultValue": "",
+      "maxLength": 60,
       "metadata": {
-        "description": "Exact, globally unique Search service name (2-60 lowercase letters, digits or hyphens). Required for creation; ignored when aiSearchResourceId is supplied."
+        "description": "Search name: 2-60 lowercase letters, digits or hyphens. First two and last characters must be letters/digits; no consecutive hyphens, uppercase letters, underscores or spaces. Example: ai-search-demo. Must be globally available. Leave blank when aiSearchResourceId is supplied."
       }
     },
     "azureStorageName": {
       "type": "string",
       "defaultValue": "",
+      "maxLength": 24,
       "metadata": {
-        "description": "Exact, globally unique storage account name (3-24 lowercase letters or digits). Required for creation; ignored when azureStorageAccountResourceId is supplied."
+        "description": "Storage name: 3-24 lowercase letters or digits only; no uppercase letters, hyphens, underscores or spaces. Example: staidev123. Must be globally available. Leave blank when azureStorageAccountResourceId is supplied."
       }
     },
     "projectCapHost": {
       "type": "string",
       "minLength": 1,
+      "maxLength": 255,
       "metadata": {
-        "description": "The name of the project capability host to be created"
+        "description": "Capability host name: 1-255 letters, digits, underscores or hyphens; start with a letter/digit. No periods or spaces. Example: agent-host."
       }
     }
   },
   "variables": {
     "resourceTags": "[union(parameters('tags'), createObject('workload', parameters('workload'), 'environment', parameters('env'), 'region', parameters('location')))]",
     "uniqueSuffix": "[uniqueString(resourceGroup().id, deployment().name)]",
-    "resolvedAccountName": "[__bicep.checkedResourceName(parameters('accountName'), 'accountName')]",
-    "resolvedProjectName": "[__bicep.checkedResourceName(parameters('projectName'), 'projectName')]",
+    "resolvedAccountName": "[__bicep.checkedFoundryAccountName(parameters('accountName'))]",
+    "resolvedProjectName": "[__bicep.checkedProjectName(parameters('projectName'))]",
     "storagePassedIn": "[not(equals(parameters('azureStorageAccountResourceId'), ''))]",
     "searchPassedIn": "[not(equals(parameters('aiSearchResourceId'), ''))]",
     "cosmosPassedIn": "[not(equals(parameters('azureCosmosDBAccountResourceId'), ''))]",
@@ -545,7 +719,7 @@
     "vnetParts": "[split(__bicep.checkedResourceId(parameters('existingVnetResourceId'), 'Microsoft.Network/virtualNetworks'), '/')]",
     "vnetSubscriptionId": "[if(variables('existingVnetPassedIn'), variables('vnetParts')[2], subscription().subscriptionId)]",
     "vnetResourceGroupName": "[if(variables('existingVnetPassedIn'), variables('vnetParts')[4], resourceGroup().name)]",
-    "resolvedVnetName": "[if(variables('existingVnetPassedIn'), last(variables('vnetParts')), __bicep.checkedResourceName(parameters('vnetName'), 'vnetName'))]",
+    "resolvedVnetName": "[if(variables('existingVnetPassedIn'), last(variables('vnetParts')), __bicep.checkedNetworkName(parameters('vnetName'), 'vnetName', 2, 64))]",
     "resolvedDnsZonesSubscriptionId": "[if(empty(parameters('dnsZonesSubscriptionId')), subscription().subscriptionId, parameters('dnsZonesSubscriptionId'))]"
   },
   "resources": {
@@ -607,14 +781,14 @@
             "_generator": {
               "name": "bicep",
               "version": "0.44.1.10279",
-              "templateHash": "13878908568513421665"
+              "templateHash": "4414911435206844985"
             }
           },
           "functions": [
             {
               "namespace": "__bicep",
               "members": {
-                "checkedResourceName": {
+                "checkedNetworkName": {
                   "parameters": [
                     {
                       "type": "string",
@@ -623,11 +797,53 @@
                     {
                       "type": "string",
                       "name": "parameterName"
+                    },
+                    {
+                      "type": "int",
+                      "name": "minimum"
+                    },
+                    {
+                      "type": "int",
+                      "name": "maximum"
                     }
                   ],
                   "output": {
                     "type": "string",
-                    "value": "[if(and(not(empty(trim(parameters('value')))), equals(parameters('value'), trim(parameters('value')))), parameters('value'), fail(format('{0} requires an explicit resource name without surrounding whitespace.', parameters('parameterName'))))]"
+                    "value": "[if(and(and(and(_1.nameCharactersMatch(parameters('value'), parameters('minimum'), parameters('maximum'), 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-'), not(contains('_.-', take(parameters('value'), 1)))), not(endsWith(parameters('value'), '.'))), not(endsWith(parameters('value'), '-'))), parameters('value'), fail(format('{0} must be {1}-{2} letters, digits, underscores, periods or hyphens; start with a letter or digit and end with a letter, digit or underscore.', parameters('parameterName'), parameters('minimum'), parameters('maximum'))))]"
+                  },
+                  "metadata": {
+                    "__bicep_imported_from!": {
+                      "sourceTemplate": "deployment-functions.bicep"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "namespace": "_1",
+              "members": {
+                "nameCharactersMatch": {
+                  "parameters": [
+                    {
+                      "type": "string",
+                      "name": "value"
+                    },
+                    {
+                      "type": "int",
+                      "name": "minimum"
+                    },
+                    {
+                      "type": "int",
+                      "name": "maximum"
+                    },
+                    {
+                      "type": "string",
+                      "name": "characters"
+                    }
+                  ],
+                  "output": {
+                    "type": "bool",
+                    "value": "[if(and(greaterOrEquals(length(parameters('value')), parameters('minimum')), lessOrEquals(length(parameters('value')), parameters('maximum'))), empty(filter(range(0, length(parameters('value'))), lambda('i', not(contains(parameters('characters'), substring(parameters('value'), lambdaVariables('i'), 1)))))), false())]"
                   },
                   "metadata": {
                     "__bicep_imported_from!": {
@@ -742,9 +958,9 @@
                     "value": "[parameters('vnetName')]"
                   },
                   "agentSubnetName": {
-                    "value": "[__bicep.checkedResourceName(parameters('agentSubnetName'), 'agentSubnetName')]"
+                    "value": "[__bicep.checkedNetworkName(parameters('agentSubnetName'), 'agentSubnetName', 1, 80)]"
                   },
-                  "peSubnetName": "[if(not(equals(parameters('agentSubnetName'), parameters('peSubnetName'))), createObject('value', __bicep.checkedResourceName(parameters('peSubnetName'), 'peSubnetName')), createObject('value', fail('Agent and PE subnet names must be distinct.')))]",
+                  "peSubnetName": "[if(not(equals(parameters('agentSubnetName'), parameters('peSubnetName'))), createObject('value', __bicep.checkedNetworkName(parameters('peSubnetName'), 'peSubnetName', 1, 80)), createObject('value', fail('Agent and PE subnet names must be distinct.')))]",
                   "vnetAddressPrefix": {
                     "value": "[parameters('vnetAddressPrefix')]"
                   },
@@ -757,7 +973,7 @@
                   "firewallPrivateIp": {
                     "value": "[parameters('firewallPrivateIp')]"
                   },
-                  "routeTableName": "[if(empty(parameters('firewallPrivateIp')), createObject('value', parameters('routeTableName')), createObject('value', __bicep.checkedResourceName(parameters('routeTableName'), 'routeTableName')))]",
+                  "routeTableName": "[if(empty(parameters('firewallPrivateIp')), createObject('value', parameters('routeTableName')), createObject('value', __bicep.checkedNetworkName(parameters('routeTableName'), 'routeTableName', 1, 80)))]",
                   "tags": {
                     "value": "[parameters('tags')]"
                   }
@@ -1091,9 +1307,9 @@
                     "value": "[parameters('existingVnetSubscriptionId')]"
                   },
                   "agentSubnetName": {
-                    "value": "[__bicep.checkedResourceName(parameters('agentSubnetName'), 'agentSubnetName')]"
+                    "value": "[__bicep.checkedNetworkName(parameters('agentSubnetName'), 'agentSubnetName', 1, 80)]"
                   },
-                  "peSubnetName": "[if(not(equals(parameters('agentSubnetName'), parameters('peSubnetName'))), createObject('value', __bicep.checkedResourceName(parameters('peSubnetName'), 'peSubnetName')), createObject('value', fail('Agent and PE subnet names must be distinct.')))]",
+                  "peSubnetName": "[if(not(equals(parameters('agentSubnetName'), parameters('peSubnetName'))), createObject('value', __bicep.checkedNetworkName(parameters('peSubnetName'), 'peSubnetName', 1, 80)), createObject('value', fail('Agent and PE subnet names must be distinct.')))]",
                   "agentSubnetPrefix": {
                     "value": "[parameters('agentSubnetPrefix')]"
                   },
@@ -1103,7 +1319,7 @@
                   "firewallPrivateIp": {
                     "value": "[parameters('firewallPrivateIp')]"
                   },
-                  "routeTableName": "[if(empty(parameters('firewallPrivateIp')), createObject('value', parameters('routeTableName')), createObject('value', __bicep.checkedResourceName(parameters('routeTableName'), 'routeTableName')))]",
+                  "routeTableName": "[if(empty(parameters('firewallPrivateIp')), createObject('value', parameters('routeTableName')), createObject('value', __bicep.checkedNetworkName(parameters('routeTableName'), 'routeTableName', 1, 80)))]",
                   "vnetAddressPrefix": {
                     "value": "[parameters('vnetAddressPrefix')]"
                   },
@@ -2131,15 +2347,9 @@
           "location": {
             "value": "[parameters('location')]"
           },
-          "azureStorageName": {
-            "value": "[parameters('azureStorageName')]"
-          },
-          "aiSearchName": {
-            "value": "[parameters('aiSearchName')]"
-          },
-          "cosmosDBName": {
-            "value": "[parameters('cosmosDBName')]"
-          },
+          "azureStorageName": "[if(variables('storagePassedIn'), createObject('value', parameters('azureStorageName')), createObject('value', __bicep.checkedStorageName(parameters('azureStorageName'))))]",
+          "aiSearchName": "[if(variables('searchPassedIn'), createObject('value', parameters('aiSearchName')), createObject('value', __bicep.checkedSearchName(parameters('aiSearchName'))))]",
+          "cosmosDBName": "[if(variables('cosmosPassedIn'), createObject('value', parameters('cosmosDBName')), createObject('value', __bicep.checkedCosmosName(parameters('cosmosDBName'))))]",
           "aiSearchResourceId": {
             "value": "[parameters('aiSearchResourceId')]"
           },
@@ -2214,13 +2424,30 @@
             "_generator": {
               "name": "bicep",
               "version": "0.44.1.10279",
-              "templateHash": "985636293062207461"
+              "templateHash": "12121480983374270379"
             }
           },
           "functions": [
             {
               "namespace": "__bicep",
               "members": {
+                "checkedCosmosName": {
+                  "parameters": [
+                    {
+                      "type": "string",
+                      "name": "value"
+                    }
+                  ],
+                  "output": {
+                    "type": "string",
+                    "value": "[if(_1.nameCharactersMatch(parameters('value'), 3, 44, 'abcdefghijklmnopqrstuvwxyz0123456789-'), parameters('value'), fail('cosmosDBName must be 3-44 lowercase letters, digits or hyphens. Example: cosmos-ai-demo.'))]"
+                  },
+                  "metadata": {
+                    "__bicep_imported_from!": {
+                      "sourceTemplate": "deployment-functions.bicep"
+                    }
+                  }
+                },
                 "checkedResourceId": {
                   "parameters": [
                     {
@@ -2242,20 +2469,33 @@
                     }
                   }
                 },
-                "checkedResourceName": {
+                "checkedSearchName": {
                   "parameters": [
                     {
                       "type": "string",
                       "name": "value"
-                    },
-                    {
-                      "type": "string",
-                      "name": "parameterName"
                     }
                   ],
                   "output": {
                     "type": "string",
-                    "value": "[if(and(not(empty(trim(parameters('value')))), equals(parameters('value'), trim(parameters('value')))), parameters('value'), fail(format('{0} requires an explicit resource name without surrounding whitespace.', parameters('parameterName'))))]"
+                    "value": "[if(and(and(and(_1.nameCharactersMatch(parameters('value'), 2, 60, 'abcdefghijklmnopqrstuvwxyz0123456789-'), not(contains(take(parameters('value'), 2), '-'))), not(endsWith(parameters('value'), '-'))), not(contains(parameters('value'), '--'))), parameters('value'), fail('aiSearchName must be 2-60 lowercase letters, digits or hyphens. The first two and last characters must be letters or digits; consecutive hyphens are not allowed. Example: ai-search-demo.'))]"
+                  },
+                  "metadata": {
+                    "__bicep_imported_from!": {
+                      "sourceTemplate": "deployment-functions.bicep"
+                    }
+                  }
+                },
+                "checkedStorageName": {
+                  "parameters": [
+                    {
+                      "type": "string",
+                      "name": "value"
+                    }
+                  ],
+                  "output": {
+                    "type": "string",
+                    "value": "[if(_1.nameCharactersMatch(parameters('value'), 3, 24, 'abcdefghijklmnopqrstuvwxyz0123456789'), parameters('value'), fail('azureStorageName must be 3-24 lowercase letters or digits, without hyphens, underscores or spaces. Example: staidev123.'))]"
                   },
                   "metadata": {
                     "__bicep_imported_from!": {
@@ -2268,6 +2508,35 @@
             {
               "namespace": "_1",
               "members": {
+                "nameCharactersMatch": {
+                  "parameters": [
+                    {
+                      "type": "string",
+                      "name": "value"
+                    },
+                    {
+                      "type": "int",
+                      "name": "minimum"
+                    },
+                    {
+                      "type": "int",
+                      "name": "maximum"
+                    },
+                    {
+                      "type": "string",
+                      "name": "characters"
+                    }
+                  ],
+                  "output": {
+                    "type": "bool",
+                    "value": "[if(and(greaterOrEquals(length(parameters('value')), parameters('minimum')), lessOrEquals(length(parameters('value')), parameters('maximum'))), empty(filter(range(0, length(parameters('value'))), lambda('i', not(contains(parameters('characters'), substring(parameters('value'), lambdaVariables('i'), 1)))))), false())]"
+                  },
+                  "metadata": {
+                    "__bicep_imported_from!": {
+                      "sourceTemplate": "deployment-functions.bicep"
+                    }
+                  }
+                },
                 "validIdParts": {
                   "parameters": [
                     {
@@ -2479,7 +2748,7 @@
               "condition": "[not(parameters('cosmosDBExists'))]",
               "type": "Microsoft.DocumentDB/databaseAccounts",
               "apiVersion": "2024-11-15",
-              "name": "[if(parameters('cosmosDBExists'), variables('cosmosParts')[8], __bicep.checkedResourceName(parameters('cosmosDBName'), 'cosmosDBName'))]",
+              "name": "[if(parameters('cosmosDBExists'), variables('cosmosParts')[8], __bicep.checkedCosmosName(parameters('cosmosDBName')))]",
               "location": "[parameters('location')]",
               "tags": "[parameters('tags')]",
               "kind": "GlobalDocumentDB",
@@ -2527,7 +2796,7 @@
               "condition": "[not(parameters('aiSearchExists'))]",
               "type": "Microsoft.Search/searchServices",
               "apiVersion": "2024-06-01-preview",
-              "name": "[if(parameters('aiSearchExists'), variables('acsParts')[8], __bicep.checkedResourceName(parameters('aiSearchName'), 'aiSearchName'))]",
+              "name": "[if(parameters('aiSearchExists'), variables('acsParts')[8], __bicep.checkedSearchName(parameters('aiSearchName')))]",
               "location": "[parameters('location')]",
               "tags": "[parameters('tags')]",
               "identity": {
@@ -2566,7 +2835,7 @@
               "condition": "[not(parameters('azureStorageExists'))]",
               "type": "Microsoft.Storage/storageAccounts",
               "apiVersion": "2023-05-01",
-              "name": "[if(parameters('azureStorageExists'), variables('azureStorageParts')[8], __bicep.checkedResourceName(parameters('azureStorageName'), 'azureStorageName'))]",
+              "name": "[if(parameters('azureStorageExists'), variables('azureStorageParts')[8], __bicep.checkedStorageName(parameters('azureStorageName')))]",
               "location": "[parameters('location')]",
               "tags": "[parameters('tags')]",
               "kind": "StorageV2",
@@ -2588,11 +2857,11 @@
           "outputs": {
             "aiSearchName": {
               "type": "string",
-              "value": "[if(parameters('aiSearchExists'), variables('acsParts')[8], if(parameters('aiSearchExists'), variables('acsParts')[8], __bicep.checkedResourceName(parameters('aiSearchName'), 'aiSearchName')))]"
+              "value": "[if(parameters('aiSearchExists'), variables('acsParts')[8], if(parameters('aiSearchExists'), variables('acsParts')[8], __bicep.checkedSearchName(parameters('aiSearchName'))))]"
             },
             "aiSearchID": {
               "type": "string",
-              "value": "[if(parameters('aiSearchExists'), extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', variables('acsParts')[2], variables('acsParts')[4]), 'Microsoft.Search/searchServices', variables('acsParts')[8]), resourceId('Microsoft.Search/searchServices', if(parameters('aiSearchExists'), variables('acsParts')[8], __bicep.checkedResourceName(parameters('aiSearchName'), 'aiSearchName'))))]"
+              "value": "[if(parameters('aiSearchExists'), extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', variables('acsParts')[2], variables('acsParts')[4]), 'Microsoft.Search/searchServices', variables('acsParts')[8]), resourceId('Microsoft.Search/searchServices', if(parameters('aiSearchExists'), variables('acsParts')[8], __bicep.checkedSearchName(parameters('aiSearchName')))))]"
             },
             "aiSearchServiceResourceGroupName": {
               "type": "string",
@@ -2604,11 +2873,11 @@
             },
             "azureStorageName": {
               "type": "string",
-              "value": "[if(parameters('azureStorageExists'), variables('azureStorageParts')[8], if(parameters('azureStorageExists'), variables('azureStorageParts')[8], __bicep.checkedResourceName(parameters('azureStorageName'), 'azureStorageName')))]"
+              "value": "[if(parameters('azureStorageExists'), variables('azureStorageParts')[8], if(parameters('azureStorageExists'), variables('azureStorageParts')[8], __bicep.checkedStorageName(parameters('azureStorageName'))))]"
             },
             "azureStorageId": {
               "type": "string",
-              "value": "[if(parameters('azureStorageExists'), extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', variables('azureStorageParts')[2], variables('azureStorageParts')[4]), 'Microsoft.Storage/storageAccounts', variables('azureStorageParts')[8]), resourceId('Microsoft.Storage/storageAccounts', if(parameters('azureStorageExists'), variables('azureStorageParts')[8], __bicep.checkedResourceName(parameters('azureStorageName'), 'azureStorageName'))))]"
+              "value": "[if(parameters('azureStorageExists'), extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', variables('azureStorageParts')[2], variables('azureStorageParts')[4]), 'Microsoft.Storage/storageAccounts', variables('azureStorageParts')[8]), resourceId('Microsoft.Storage/storageAccounts', if(parameters('azureStorageExists'), variables('azureStorageParts')[8], __bicep.checkedStorageName(parameters('azureStorageName')))))]"
             },
             "azureStorageResourceGroupName": {
               "type": "string",
@@ -2620,11 +2889,11 @@
             },
             "cosmosDBName": {
               "type": "string",
-              "value": "[if(parameters('cosmosDBExists'), variables('cosmosParts')[8], if(parameters('cosmosDBExists'), variables('cosmosParts')[8], __bicep.checkedResourceName(parameters('cosmosDBName'), 'cosmosDBName')))]"
+              "value": "[if(parameters('cosmosDBExists'), variables('cosmosParts')[8], if(parameters('cosmosDBExists'), variables('cosmosParts')[8], __bicep.checkedCosmosName(parameters('cosmosDBName'))))]"
             },
             "cosmosDBId": {
               "type": "string",
-              "value": "[if(parameters('cosmosDBExists'), extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', variables('cosmosParts')[2], variables('cosmosParts')[4]), 'Microsoft.DocumentDB/databaseAccounts', variables('cosmosParts')[8]), resourceId('Microsoft.DocumentDB/databaseAccounts', if(parameters('cosmosDBExists'), variables('cosmosParts')[8], __bicep.checkedResourceName(parameters('cosmosDBName'), 'cosmosDBName'))))]"
+              "value": "[if(parameters('cosmosDBExists'), extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', variables('cosmosParts')[2], variables('cosmosParts')[4]), 'Microsoft.DocumentDB/databaseAccounts', variables('cosmosParts')[8]), resourceId('Microsoft.DocumentDB/databaseAccounts', if(parameters('cosmosDBExists'), variables('cosmosParts')[8], __bicep.checkedCosmosName(parameters('cosmosDBName')))))]"
             },
             "cosmosDBResourceGroupName": {
               "type": "string",
@@ -2718,16 +2987,16 @@
             "value": "[parameters('dnsZoneNames')]"
           },
           "aiAccountPrivateEndpointName": {
-            "value": "[__bicep.checkedResourceName(parameters('aiAccountPrivateEndpointName'), 'aiAccountPrivateEndpointName')]"
+            "value": "[__bicep.checkedNetworkName(parameters('aiAccountPrivateEndpointName'), 'aiAccountPrivateEndpointName', 2, 64)]"
           },
           "aiSearchPrivateEndpointName": {
-            "value": "[__bicep.checkedResourceName(parameters('aiSearchPrivateEndpointName'), 'aiSearchPrivateEndpointName')]"
+            "value": "[__bicep.checkedNetworkName(parameters('aiSearchPrivateEndpointName'), 'aiSearchPrivateEndpointName', 2, 64)]"
           },
           "storagePrivateEndpointName": {
-            "value": "[__bicep.checkedResourceName(parameters('storagePrivateEndpointName'), 'storagePrivateEndpointName')]"
+            "value": "[__bicep.checkedNetworkName(parameters('storagePrivateEndpointName'), 'storagePrivateEndpointName', 2, 64)]"
           },
           "cosmosDBPrivateEndpointName": {
-            "value": "[__bicep.checkedResourceName(parameters('cosmosDBPrivateEndpointName'), 'cosmosDBPrivateEndpointName')]"
+            "value": "[__bicep.checkedNetworkName(parameters('cosmosDBPrivateEndpointName'), 'cosmosDBPrivateEndpointName', 2, 64)]"
           },
           "tags": {
             "value": "[variables('resourceTags')]"
@@ -2740,7 +3009,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.44.1.10279",
-              "templateHash": "1818988135425697433"
+              "templateHash": "4504624332377080373"
             }
           },
           "parameters": {
@@ -3077,7 +3346,7 @@
                     "_generator": {
                       "name": "bicep",
                       "version": "0.44.1.10279",
-                      "templateHash": "510778958342503977"
+                      "templateHash": "11096545188423730742"
                     }
                   },
                   "functions": [
@@ -3134,6 +3403,35 @@
                             }
                           }
                         },
+                        "nameCharactersMatch": {
+                          "parameters": [
+                            {
+                              "type": "string",
+                              "name": "value"
+                            },
+                            {
+                              "type": "int",
+                              "name": "minimum"
+                            },
+                            {
+                              "type": "int",
+                              "name": "maximum"
+                            },
+                            {
+                              "type": "string",
+                              "name": "characters"
+                            }
+                          ],
+                          "output": {
+                            "type": "bool",
+                            "value": "[if(and(greaterOrEquals(length(parameters('value')), parameters('minimum')), lessOrEquals(length(parameters('value')), parameters('maximum'))), empty(filter(range(0, length(parameters('value'))), lambda('i', not(contains(parameters('characters'), substring(parameters('value'), lambdaVariables('i'), 1)))))), false())]"
+                          },
+                          "metadata": {
+                            "__bicep_imported_from!": {
+                              "sourceTemplate": "deployment-functions.bicep"
+                            }
+                          }
+                        },
                         "validIdParts": {
                           "parameters": [
                             {
@@ -3160,7 +3458,7 @@
                     {
                       "namespace": "__bicep",
                       "members": {
-                        "checkedResourceName": {
+                        "checkedNetworkName": {
                           "parameters": [
                             {
                               "type": "string",
@@ -3169,11 +3467,19 @@
                             {
                               "type": "string",
                               "name": "parameterName"
+                            },
+                            {
+                              "type": "int",
+                              "name": "minimum"
+                            },
+                            {
+                              "type": "int",
+                              "name": "maximum"
                             }
                           ],
                           "output": {
                             "type": "string",
-                            "value": "[if(and(not(empty(trim(parameters('value')))), equals(parameters('value'), trim(parameters('value')))), parameters('value'), fail(format('{0} requires an explicit resource name without surrounding whitespace.', parameters('parameterName'))))]"
+                            "value": "[if(and(and(and(_1.nameCharactersMatch(parameters('value'), parameters('minimum'), parameters('maximum'), 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-'), not(contains('_.-', take(parameters('value'), 1)))), not(endsWith(parameters('value'), '.'))), not(endsWith(parameters('value'), '-'))), parameters('value'), fail(format('{0} must be {1}-{2} letters, digits, underscores, periods or hyphens; start with a letter or digit and end with a letter, digit or underscore.', parameters('parameterName'), parameters('minimum'), parameters('maximum'))))]"
                           },
                           "metadata": {
                             "__bicep_imported_from!": {
@@ -3287,7 +3593,7 @@
                             "value": "[parameters('vnetId')]"
                           },
                           "linkName": {
-                            "value": "[__bicep.checkedResourceName(coalesce(tryGet(parameters('dnsZoneLinkNames'), parameters('zoneNames')[copyIndex()]), parameters('dnsZoneLinkName')), format('dnsZoneLinkName ({0})', parameters('zoneNames')[copyIndex()]))]"
+                            "value": "[__bicep.checkedNetworkName(coalesce(tryGet(parameters('dnsZoneLinkNames'), parameters('zoneNames')[copyIndex()]), parameters('dnsZoneLinkName')), format('dnsZoneLinkName ({0})', parameters('zoneNames')[copyIndex()]), 1, 80)]"
                           },
                           "tags": {
                             "value": "[parameters('tags')]"
@@ -3375,9 +3681,6 @@
       "dependsOn": [
         "aiAccount",
         "aiDependencies",
-        "aiSearch",
-        "cosmosDB",
-        "storage",
         "vnet"
       ]
     },
@@ -3600,10 +3903,7 @@
       "dependsOn": [
         "aiAccount",
         "aiDependencies",
-        "aiSearch",
-        "cosmosDB",
-        "privateEndpointAndDNS",
-        "storage"
+        "privateEndpointAndDNS"
       ]
     },
     "formatProjectWorkspaceId": {
@@ -3711,8 +4011,7 @@
       "dependsOn": [
         "aiDependencies",
         "aiProject",
-        "privateEndpointAndDNS",
-        "storage"
+        "privateEndpointAndDNS"
       ]
     },
     "cosmosAccountRoleAssignments": {
@@ -3776,7 +4075,6 @@
       "dependsOn": [
         "aiDependencies",
         "aiProject",
-        "cosmosDB",
         "privateEndpointAndDNS"
       ]
     },
@@ -3852,7 +4150,6 @@
       "dependsOn": [
         "aiDependencies",
         "aiProject",
-        "aiSearch",
         "privateEndpointAndDNS"
       ]
     },
@@ -3882,7 +4179,7 @@
             "value": "[reference('aiProject').outputs.aiSearchConnection.value]"
           },
           "projectCapHost": {
-            "value": "[__bicep.checkedResourceName(parameters('projectCapHost'), 'projectCapHost')]"
+            "value": "[__bicep.checkedCapabilityHostName(parameters('projectCapHost'))]"
           }
         },
         "template": {
@@ -3949,12 +4246,9 @@
       "dependsOn": [
         "aiAccount",
         "aiProject",
-        "aiSearch",
         "aiSearchRoleAssignments",
         "cosmosAccountRoleAssignments",
-        "cosmosDB",
         "privateEndpointAndDNS",
-        "storage",
         "storageAccountRoleAssignment"
       ]
     },

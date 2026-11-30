@@ -1,4 +1,4 @@
-import { checkedResourceName, dnsZoneId } from 'deployment-functions.bicep'
+import { checkedNetworkName, dnsZoneId } from 'deployment-functions.bicep'
 
 param zoneNames array
 param vnetId string
@@ -28,7 +28,12 @@ module zones 'private-dns-zone.bicep' = [
       zoneName: zoneName
       useExistingZone: !empty(existingDnsZoneResourceIds[?zoneName] ?? '') || !empty(existingDnsZones[?zoneName] ?? '')
       vnetId: vnetId
-      linkName: checkedResourceName(dnsZoneLinkNames[?zoneName] ?? dnsZoneLinkName, 'dnsZoneLinkName (${zoneName})')
+      linkName: checkedNetworkName(
+        dnsZoneLinkNames[?zoneName] ?? dnsZoneLinkName,
+        'dnsZoneLinkName (${zoneName})',
+        1,
+        80
+      )
       tags: tags
     }
   }

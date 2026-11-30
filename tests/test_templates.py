@@ -78,7 +78,9 @@ class TemplateTests(unittest.TestCase):
             path = Path(folder) / "case.bicepparam"
             path.write_text(
                 "using none\n"
-                "import { checkedNetwork, checkedResourceName, dnsZoneId, checkedResourceId } "
+                "import { checkedNetwork, checkedResourceName, dnsZoneId, checkedResourceId, "
+                "checkedSearchName, checkedStorageName, checkedCosmosName, checkedFoundryAccountName, "
+                "checkedProjectName, checkedCapabilityHostName, checkedNetworkName } "
                 "from '../modules-network-secured/deployment-functions.bicep'\n"
                 f"param result = {expression}\n",
                 encoding="utf-8",
@@ -166,6 +168,54 @@ class TemplateTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0, result.stdout)
                 self.assertIn("Error", result.stderr)
 
+    def test_service_name_rules(self):
+        valid = [
+            ("checkedSearchName", "ab"),
+            ("checkedSearchName", "a" * 60),
+            ("checkedSearchName", "ai-search-demo"),
+            ("checkedStorageName", "a12"),
+            ("checkedStorageName", "a" * 24),
+            ("checkedCosmosName", "abc"),
+            ("checkedCosmosName", "a" * 44),
+            ("checkedFoundryAccountName", "Ab"),
+            ("checkedFoundryAccountName", "A" * 64),
+            ("checkedProjectName", "P1"),
+            ("checkedProjectName", "P" * 64),
+            ("checkedCapabilityHostName", "a"),
+            ("checkedCapabilityHostName", "a" * 255),
+        ]
+        expressions = [f"{function}('{value}')" for function, value in valid]
+        expressions += [
+            "checkedNetworkName('My.Custom-VNet_', 'vnetName', 2, 64)",
+            "checkedNetworkName('a', 'agentSubnetName', 1, 80)",
+            f"checkedNetworkName('{'a' * 80}', 'routeTableName', 1, 80)",
+        ]
+        result = self.evaluate("[" + ", ".join(expressions) + "]")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(parameter_value(result), [value for _, value in valid] + ["My.Custom-VNet_", "a", "a" * 80])
+
+        invalid = [
+            ("checkedSearchName", name)
+            for name in ("AI-Search-demo", "a", "a" * 61, "-search", "a-search", "search-", "search--demo", "search_demo")
+        ] + [
+            ("checkedStorageName", "Storage123"),
+            ("checkedStorageName", "st-demo"),
+            ("checkedCosmosName", "Cosmos-demo"),
+            ("checkedFoundryAccountName", "foundry_name"),
+            ("checkedProjectName", "_project"),
+            ("checkedCapabilityHostName", "agent.host"),
+        ]
+        for function, name in invalid:
+            with self.subTest(function=function, name=name):
+                result = self.evaluate(f"{function}('{name}')")
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("must be", result.stderr)
+        for name in ("-VNet", "VNet.", "a" * 65):
+            with self.subTest(network_name=name):
+                result = self.evaluate(f"checkedNetworkName('{name}', 'vnetName', 2, 64)")
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("vnetName must be 2-64", result.stderr)
+
     def test_exact_outputs_and_private_subnets(self):
         for name, template in self.templates.items():
             with self.subTest(stage=name):
@@ -179,6 +229,44 @@ class TemplateTests(unittest.TestCase):
                 )
                 self.assertTrue(all(not s["properties"]["defaultOutboundAccess"] for s in subnets))
                 self.assertEqual(subnets[1]["properties"]["privateEndpointNetworkPolicies"], "Disabled")
+
+    def test_symbolic_dependencies_resolve(self):
+        def check(template, path):
+            resources = template["resources"]
+            entries = resources.items() if isinstance(resources, dict) else enumerate(resources)
+            for name, resource in entries:
+                if isinstance(resources, dict):
+                    for dependency in resource.get("dependsOn", []):
+                        if not dependency.startswith("["):
+                            with self.subTest(template=path, resource=name, dependency=dependency):
+                                self.assertIn(dependency, set(resources))
+                if resource["type"] == "Microsoft.Resources/deployments" and "template" in resource["properties"]:
+                    check(resource["properties"]["template"], f"{path}/{name}")
+
+        for stage, template in self.templates.items():
+            check(template, stage)
+
+    def test_stage_two_dependency_order(self):
+        resources = self.templates["main"]["resources"]
+        required = {
+            "aiDependencies": {"validateExistingResources"},
+            "privateEndpointAndDNS": {"aiAccount", "aiDependencies", "vnet"},
+            "aiProject": {"aiAccount", "aiDependencies", "privateEndpointAndDNS"},
+            "storageAccountRoleAssignment": {"aiDependencies", "aiProject", "privateEndpointAndDNS"},
+            "cosmosAccountRoleAssignments": {"aiDependencies", "aiProject", "privateEndpointAndDNS"},
+            "aiSearchRoleAssignments": {"aiDependencies", "aiProject", "privateEndpointAndDNS"},
+            "addProjectCapabilityHost": {
+                "aiProject", "privateEndpointAndDNS", "cosmosAccountRoleAssignments",
+                "storageAccountRoleAssignment", "aiSearchRoleAssignments",
+            },
+            "storageContainersRoleAssignment": {"addProjectCapabilityHost", "formatProjectWorkspaceId"},
+            "cosmosContainerRoleAssignments": {
+                "addProjectCapabilityHost", "storageContainersRoleAssignment", "formatProjectWorkspaceId",
+            },
+        }
+        for module, dependencies in required.items():
+            with self.subTest(module=module):
+                self.assertLessEqual(dependencies, set(resources[module].get("dependsOn", [])))
 
     def test_shared_baseline_and_dns_links(self):
         for name, template in self.templates.items():
@@ -332,7 +420,21 @@ class TemplateTests(unittest.TestCase):
                 self.assertEqual(self.templates[name], json.loads((BICEP / artifact).read_text(encoding="utf-8")))
 
     def test_missing_new_resource_name_fails(self):
-        self.snapshot("param aiSearchName = ''", expected_error="aiSearchName requires an explicit resource name")
+        self.snapshot("param aiSearchName = ''", expected_error="aiSearchName must be 2-60")
+
+    def test_invalid_search_name_rejected_in_template_inputs(self):
+        self.snapshot("param aiSearchName = 'AI-Search-demo'", expected_error="aiSearchName must be 2-60 lowercase")
+        for stage, module in (("prerequisites", "data"), ("main", "aiDependencies")):
+            template = self.templates[stage]
+            inputs = template["resources"][module]["properties"]["parameters"]
+            for field, validator, maximum in (
+                ("aiSearchName", "checkedSearchName", 60),
+                ("azureStorageName", "checkedStorageName", 24),
+                ("cosmosDBName", "checkedCosmosName", 44),
+            ):
+                self.assertIn(validator, json.dumps(inputs[field]))
+                self.assertEqual(template["parameters"][field]["maxLength"], maximum)
+                self.assertIn("lowercase", template["parameters"][field]["metadata"]["description"])
 
     def test_reused_data_resources_need_no_new_names(self):
         scope = f"/subscriptions/{UUID(int=1)}/resourceGroups/rg-existing/providers"

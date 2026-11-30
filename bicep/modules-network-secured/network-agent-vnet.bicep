@@ -5,7 +5,7 @@ Routes to either new VNet or existing VNet module, passing through
 the firewallPrivateIp for UDR + private subnet configuration.
 */
 
-import { checkedResourceName } from 'deployment-functions.bicep'
+import { checkedNetworkName } from 'deployment-functions.bicep'
 
 @description('Azure region for the deployment')
 param location string
@@ -49,15 +49,17 @@ module newVNet 'vnet.bicep' = if (!useExistingVnet) {
   params: {
     location: location
     vnetName: vnetName
-    agentSubnetName: checkedResourceName(agentSubnetName, 'agentSubnetName')
+    agentSubnetName: checkedNetworkName(agentSubnetName, 'agentSubnetName', 1, 80)
     peSubnetName: agentSubnetName != peSubnetName
-      ? checkedResourceName(peSubnetName, 'peSubnetName')
+      ? checkedNetworkName(peSubnetName, 'peSubnetName', 1, 80)
       : fail('Agent and PE subnet names must be distinct.')
     vnetAddressPrefix: vnetAddressPrefix
     agentSubnetPrefix: agentSubnetPrefix
     peSubnetPrefix: peSubnetPrefix
     firewallPrivateIp: firewallPrivateIp
-    routeTableName: empty(firewallPrivateIp) ? routeTableName : checkedResourceName(routeTableName, 'routeTableName')
+    routeTableName: empty(firewallPrivateIp)
+      ? routeTableName
+      : checkedNetworkName(routeTableName, 'routeTableName', 1, 80)
     tags: tags
   }
 }
@@ -71,14 +73,16 @@ module existingVNet 'existing-vnet.bicep' = if (useExistingVnet) {
     vnetName: vnetName
     vnetResourceGroupName: existingVnetResourceGroupName
     vnetSubscriptionId: existingVnetSubscriptionId
-    agentSubnetName: checkedResourceName(agentSubnetName, 'agentSubnetName')
+    agentSubnetName: checkedNetworkName(agentSubnetName, 'agentSubnetName', 1, 80)
     peSubnetName: agentSubnetName != peSubnetName
-      ? checkedResourceName(peSubnetName, 'peSubnetName')
+      ? checkedNetworkName(peSubnetName, 'peSubnetName', 1, 80)
       : fail('Agent and PE subnet names must be distinct.')
     agentSubnetPrefix: agentSubnetPrefix
     peSubnetPrefix: peSubnetPrefix
     firewallPrivateIp: firewallPrivateIp
-    routeTableName: empty(firewallPrivateIp) ? routeTableName : checkedResourceName(routeTableName, 'routeTableName')
+    routeTableName: empty(firewallPrivateIp)
+      ? routeTableName
+      : checkedNetworkName(routeTableName, 'routeTableName', 1, 80)
     vnetAddressPrefix: vnetAddressPrefix
     tags: tags
   }
