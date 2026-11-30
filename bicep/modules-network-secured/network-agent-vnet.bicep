@@ -5,6 +5,8 @@ Routes to either new VNet or existing VNet module, passing through
 the firewallPrivateIp for UDR + private subnet configuration.
 */
 
+import { checkedResourceName } from 'deployment-functions.bicep'
+
 @description('Azure region for the deployment')
 param location string
 param tags object = {}
@@ -47,13 +49,15 @@ module newVNet 'vnet.bicep' = if (!useExistingVnet) {
   params: {
     location: location
     vnetName: vnetName
-    agentSubnetName: agentSubnetName
-    peSubnetName: agentSubnetName != peSubnetName ? peSubnetName : fail('Agent and PE subnet names must be distinct.')
+    agentSubnetName: checkedResourceName(agentSubnetName, 'agentSubnetName')
+    peSubnetName: agentSubnetName != peSubnetName
+      ? checkedResourceName(peSubnetName, 'peSubnetName')
+      : fail('Agent and PE subnet names must be distinct.')
     vnetAddressPrefix: vnetAddressPrefix
     agentSubnetPrefix: agentSubnetPrefix
     peSubnetPrefix: peSubnetPrefix
     firewallPrivateIp: firewallPrivateIp
-    routeTableName: routeTableName
+    routeTableName: empty(firewallPrivateIp) ? routeTableName : checkedResourceName(routeTableName, 'routeTableName')
     tags: tags
   }
 }
@@ -67,12 +71,14 @@ module existingVNet 'existing-vnet.bicep' = if (useExistingVnet) {
     vnetName: vnetName
     vnetResourceGroupName: existingVnetResourceGroupName
     vnetSubscriptionId: existingVnetSubscriptionId
-    agentSubnetName: agentSubnetName
-    peSubnetName: agentSubnetName != peSubnetName ? peSubnetName : fail('Agent and PE subnet names must be distinct.')
+    agentSubnetName: checkedResourceName(agentSubnetName, 'agentSubnetName')
+    peSubnetName: agentSubnetName != peSubnetName
+      ? checkedResourceName(peSubnetName, 'peSubnetName')
+      : fail('Agent and PE subnet names must be distinct.')
     agentSubnetPrefix: agentSubnetPrefix
     peSubnetPrefix: peSubnetPrefix
     firewallPrivateIp: firewallPrivateIp
-    routeTableName: routeTableName
+    routeTableName: empty(firewallPrivateIp) ? routeTableName : checkedResourceName(routeTableName, 'routeTableName')
     vnetAddressPrefix: vnetAddressPrefix
     tags: tags
   }

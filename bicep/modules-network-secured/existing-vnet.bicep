@@ -73,7 +73,7 @@ resource existingVNet 'Microsoft.Network/virtualNetworks@2024-05-01' existing = 
 
 // ===== NEW: Route Table forcing all traffic to firewall =====
 resource routeTable 'Microsoft.Network/routeTables@2024-05-01' = if (!empty(firewallPrivateIp)) {
-  name: empty(routeTableName) ? '${vnetName}-agent-udr' : routeTableName
+  name: routeTableName
   location: location
   tags: tags
   properties: {

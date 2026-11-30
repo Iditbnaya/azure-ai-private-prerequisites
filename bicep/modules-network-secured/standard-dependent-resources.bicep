@@ -1,5 +1,5 @@
 // Creates Azure dependent resources for Azure AI Agent Service standard agent setup
-import { checkedResourceId } from 'deployment-functions.bicep'
+import { checkedResourceName, checkedResourceId } from 'deployment-functions.bicep'
 
 @description('Azure region of the deployment')
 param location string
@@ -77,7 +77,7 @@ resource existingCosmosDB 'Microsoft.DocumentDB/databaseAccounts@2024-11-15' exi
 
 // CosmosDB creation
 resource cosmosDB 'Microsoft.DocumentDB/databaseAccounts@2024-11-15' = if (!cosmosDBExists) {
-  name: cosmosDBName
+  name: cosmosDBExists ? cosmosParts[8] : checkedResourceName(cosmosDBName, 'cosmosDBName')
   location: location
   tags: tags
   kind: 'GlobalDocumentDB'
@@ -124,7 +124,7 @@ resource existingSearchService 'Microsoft.Search/searchServices@2024-06-01-previ
 
 // AI Search creation
 resource aiSearch 'Microsoft.Search/searchServices@2024-06-01-preview' = if (!aiSearchExists) {
-  name: aiSearchName
+  name: aiSearchExists ? acsParts[8] : checkedResourceName(aiSearchName, 'aiSearchName')
   location: location
   tags: tags
   identity: {
@@ -171,7 +171,7 @@ param sku object = contains(noZRSRegions, location) ? { name: 'Standard_GRS' } :
 
 // Storage creation
 resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = if (!azureStorageExists) {
-  name: azureStorageName
+  name: azureStorageExists ? azureStorageParts[8] : checkedResourceName(azureStorageName, 'azureStorageName')
   location: location
   tags: tags
   kind: 'StorageV2'

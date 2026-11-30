@@ -15,11 +15,15 @@ param cosmosDBSubscriptionId string = subscription().subscriptionId
 param cosmosDBResourceGroupName string = resourceGroup().name
 param existingDnsZones object = {}
 param existingDnsZoneResourceIds object = {}
+param dnsZoneLinkName string
 param dnsZoneLinkNames object = {}
 param dnsZoneNames array = []
 param dnsZonesSubscriptionId string
 param dnsZoneResourceGroupName string = resourceGroup().name
-param nameStem string = ''
+param aiAccountPrivateEndpointName string
+param aiSearchPrivateEndpointName string
+param storagePrivateEndpointName string
+param cosmosDBPrivateEndpointName string
 param tags object = {}
 
 resource aiAccount 'Microsoft.CognitiveServices/accounts@2023-05-01' existing = {
@@ -47,7 +51,7 @@ resource peSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' existin
 }
 
 resource aiAccountPrivateEndpoint 'Microsoft.Network/privateEndpoints@2024-05-01' = {
-  name: empty(nameStem) ? '${aiAccountName}-private-endpoint' : 'pe-aif-${nameStem}'
+  name: aiAccountPrivateEndpointName
   location: location
   tags: tags
   properties: {
@@ -61,7 +65,7 @@ resource aiAccountPrivateEndpoint 'Microsoft.Network/privateEndpoints@2024-05-01
   }
 }
 resource aiSearchPrivateEndpoint 'Microsoft.Network/privateEndpoints@2024-05-01' = {
-  name: empty(nameStem) ? '${aiSearchName}-private-endpoint' : 'pe-srch-${nameStem}'
+  name: aiSearchPrivateEndpointName
   location: location
   tags: tags
   properties: {
@@ -75,7 +79,7 @@ resource aiSearchPrivateEndpoint 'Microsoft.Network/privateEndpoints@2024-05-01'
   }
 }
 resource storagePrivateEndpoint 'Microsoft.Network/privateEndpoints@2024-05-01' = {
-  name: empty(nameStem) ? '${storageName}-private-endpoint' : 'pe-st-${nameStem}'
+  name: storagePrivateEndpointName
   location: location
   tags: tags
   properties: {
@@ -89,7 +93,7 @@ resource storagePrivateEndpoint 'Microsoft.Network/privateEndpoints@2024-05-01' 
   }
 }
 resource cosmosDBPrivateEndpoint 'Microsoft.Network/privateEndpoints@2024-05-01' = {
-  name: empty(nameStem) ? '${cosmosDBName}-private-endpoint' : 'pe-cosmos-${nameStem}'
+  name: cosmosDBPrivateEndpointName
   location: location
   tags: tags
   properties: {
@@ -120,6 +124,7 @@ module dns 'private-dns-zones.bicep' = {
     dnsZoneResourceGroupName: dnsZoneResourceGroupName
     existingDnsZoneResourceIds: existingDnsZoneResourceIds
     existingDnsZones: existingDnsZones
+    dnsZoneLinkName: dnsZoneLinkName
     dnsZoneLinkNames: dnsZoneLinkNames
     tags: tags
   }

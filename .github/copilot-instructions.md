@@ -45,7 +45,7 @@ checks.
 - `network-agent-vnet.bicep` selects new or existing VNet modules and exposes
   uniform outputs. `private-endpoint-and-dns.bicep` is the endpoint/DNS module
   wired into Stage 2. Both stages use `private-dns-zones.bicep` for new/reused
-  zone links and `deployment-functions.bicep` for shared naming/CIDR/ID validation.
+  zone links and `deployment-functions.bicep` for explicit-name/CIDR/ID validation.
 
 ## Build and validation commands
 
@@ -108,7 +108,8 @@ unauthorized/public-access checks from actual private clients.
   `existingDnsZones` maps them to **RG names**. Both must agree if supplied.
   All zones share `dnsZonesSubscriptionId`; new zones use the existing RG named
   by `dnsZoneResourceGroupName`. Both new and reused zones get VNet links.
-  Preserve exact existing link names through `dnsZoneLinkNames` during migration.
+  `dnsZoneLinkName` selects the common VNet-link name; `dnsZoneLinkNames` supplies
+  per-zone names. Preserve exact existing link names during migration.
   Storage DNS uses `environment().suffixes.storage`.
 - Preserve exact subnet names as well as CIDRs. Existing-VNet reuse finds subnets
   by name and preserves selected writable properties through `subnet.bicep`;
@@ -123,11 +124,13 @@ unauthorized/public-access checks from actual private clients.
 - Preserve disabled public access and secure default auth/bypass settings.
   Search/Storage/Cosmos exceptions are explicit policy parameters; do not change
   their baseline or AAD project connections as a portal workaround.
-- New naming uses normalized workload/environment/regionCode/instance tokens;
-  Storage removes separators. Required tags override extra policy tags.
-  Legacy mode preserves Stage 1 RG-hash/prefix/suffix and Stage 2
-  RG/account-prefix/timestamp names. Preserve seeds, exact names and legacy role
-  assignment naming for existing deployments; never rotate timestamps on reruns.
+- Resource names are explicit user inputs, not generated from naming tokens.
+  Do not restore Naming Mode, Region Code, Instance or prefix/suffix/timestamp
+  fields. Names pass through unchanged; reject missing names for new resources,
+  but take reused names from their full ARM IDs. Keep names stable on reruns.
+  Workload/environment/region tags do not control names; required tags override
+  extra policy tags. Internal deployment IDs and role-assignment GUIDs remain
+  generated. Legacy role-assignment IDs require a reviewed migration.
 - Environment-specific `.bicepparam` copies stay beside their source so `using`
   resolves. Verify exclusion with `git check-ignore` before inserting real
   values: `*.local.bicepparam` and `*.local.parameters.json` are ignored.

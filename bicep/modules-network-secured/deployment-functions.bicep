@@ -1,15 +1,8 @@
 @export()
-func normalizedToken(value string) string =>
-  length(trim(value)) > 0 && length(filter(
-      range(0, length(trim(value))),
-      i => !contains('abcdefghijklmnopqrstuvwxyz0123456789', substring(toLower(trim(value)), i, 1))
-    )) == 0
-    ? toLower(trim(value))
-    : fail('Naming tokens must contain only letters and digits.')
-
-@export()
-func namingStem(workload string, env string, region string, instance string) string =>
-  '${normalizedToken(workload)}-${normalizedToken(env)}-${normalizedToken(region)}-${normalizedToken(instance)}'
+func checkedResourceName(value string, parameterName string) string =>
+  !empty(trim(value)) && value == trim(value)
+    ? value
+    : fail('${parameterName} requires an explicit resource name without surrounding whitespace.')
 
 func validIdParts(parts array, resourceType string) bool =>
   length(parts) == 9

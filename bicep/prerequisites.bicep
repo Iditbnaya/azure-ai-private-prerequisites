@@ -1,6 +1,6 @@
 targetScope = 'resourceGroup'
 
-import { namingStem, checkedResourceId } from 'modules-network-secured/deployment-functions.bicep'
+import { checkedResourceName, checkedResourceId } from 'modules-network-secured/deployment-functions.bicep'
 
 @description('Select the actual VNet and data-service region. Confirm regional SKU, model and quota availability before deployment.')
 @allowed([
@@ -29,54 +29,41 @@ import { namingStem, checkedResourceId } from 'modules-network-secured/deploymen
   'westus3'
 ])
 param location string
+@description('Workload tag only; does not change resource names.')
 @minLength(1)
 @maxLength(6)
 param workload string = 'ai'
 @allowed(['dev', 'test', 'prod'])
 param env string = 'prod'
-@description('Approved short region token used in names, for example weu.')
-@minLength(1)
-@maxLength(6)
-param regionCode string = 'region'
-@minLength(2)
-@maxLength(2)
-param instance string = '01'
-@allowed(['normalized', 'legacy'])
-param namingMode string = 'normalized'
-@description('Additional policy tags. Workload, environment, region and instance tags are enforced by the template.')
+@description('Additional policy tags. Workload, environment and region tags are enforced by the template.')
 param tags object = {}
-var resourceTags = union(tags, { workload: workload, environment: env, region: location, instance: instance })
-var stem = namingStem(workload, env, regionCode, instance)
+var resourceTags = union(tags, { workload: workload, environment: env, region: location })
+var deploymentSuffix = uniqueString(resourceGroup().id, deployment().name)
 
-@description('Legacy naming inputs, used only with namingMode = legacy.')
-@minLength(1)
-@maxLength(7)
-param resourcePrefix string = 'ailab'
-@minLength(2)
-@maxLength(2)
-param nameSuffix string = '01'
-param vnetName string = namingMode == 'legacy'
-  ? 'vnet-ai-lab-01'
-  : 'vnet-${namingStem(workload, env, regionCode, instance)}'
+@description('Exact VNet name. Required for creation or same-RG reuse; leave blank when existingVnetResourceId is supplied.')
+param vnetName string = ''
 @description('Legacy same-RG reuse switch. Prefer existingVnetResourceId for explicit cross-scope reuse.')
 param useExistingVnet bool = false
 param existingVnetResourceId string = ''
 param vnetAddressPrefix string = '10.77.0.0/23'
+@description('Exact agent subnet name. Keep the same name in both stages and on reruns.')
+@minLength(1)
 param agentSubnetName string = 'agent-subnet'
+@description('Exact private endpoint subnet name. Keep the same name in both stages and on reruns.')
+@minLength(1)
 param peSubnetName string = 'pe-subnet'
 param agentSubnetPrefix string = '10.77.0.0/24'
 param peSubnetPrefix string = '10.77.1.0/26'
 param firewallPrivateIp string = ''
+@description('Exact route table name, required only when firewallPrivateIp is supplied. Keep the existing name on reruns.')
+param routeTableName string = ''
 
-param aiSearchName string = namingMode == 'legacy'
-  ? toLower('srch-${resourcePrefix}-${uniqueString(resourceGroup().id)}-${nameSuffix}')
-  : 'srch-${namingStem(workload, env, regionCode, instance)}'
-param azureStorageName string = namingMode == 'legacy'
-  ? toLower('st${resourcePrefix}${uniqueString(resourceGroup().id)}${nameSuffix}')
-  : 'st${replace(namingStem(workload, env, regionCode, instance), '-', '')}'
-param cosmosDBName string = namingMode == 'legacy'
-  ? toLower('cosmos-${resourcePrefix}-${uniqueString(resourceGroup().id)}-${nameSuffix}')
-  : 'cosmos-${namingStem(workload, env, regionCode, instance)}'
+@description('Exact, globally unique Search service name (2-60 lowercase letters, digits or hyphens). Required for creation; ignored when aiSearchResourceId is supplied.')
+param aiSearchName string = ''
+@description('Exact, globally unique storage account name (3-24 lowercase letters or digits). Required for creation; ignored when azureStorageAccountResourceId is supplied.')
+param azureStorageName string = ''
+@description('Exact, globally unique Cosmos DB account name (3-44 lowercase letters, digits or hyphens). Required for creation; ignored when azureCosmosDBAccountResourceId is supplied.')
+param cosmosDBName string = ''
 @description('Optional full ARM IDs for BYO services. Existing services are referenced without modification.')
 param aiSearchResourceId string = ''
 param azureStorageAccountResourceId string = ''
@@ -124,7 +111,10 @@ param dnsZoneResourceGroupName string = resourceGroup().name
 param existingDnsZoneResourceIds object = {}
 @description('Legacy FQDN-to-RG mapping. Full IDs take precedence but must agree with this mapping if both are supplied.')
 param existingDnsZones object = {}
-@description('Exact existing link names, keyed by zone FQDN, when migrating older deployments.')
+@description('Exact VNet link name to use in each private DNS zone. Keep the existing name on reruns.')
+@minLength(1)
+param dnsZoneLinkName string
+@description('Optional per-zone link names, keyed by zone FQDN. Takes precedence over dnsZoneLinkName for the specified zones.')
 param dnsZoneLinkNames object = {}
 @description('Prepare Foundry DNS zones in Stage 1 as well as the three data zones.')
 param includeAiDnsZones bool = false
@@ -148,10 +138,10 @@ var reuseVnet = useExistingVnet || !empty(vnetId)
 var vnetParts = split(vnetId, '/')
 
 module vnet 'modules-network-secured/network-agent-vnet.bicep' = {
-  name: 'network-${uniqueString(resourceGroup().id, stem)}'
+  name: 'network-${deploymentSuffix}'
   params: {
     location: location
-    vnetName: empty(vnetId) ? vnetName : last(vnetParts)
+    vnetName: empty(vnetId) ? checkedResourceName(vnetName, 'vnetName') : last(vnetParts)
     useExistingVnet: reuseVnet
     existingVnetSubscriptionId: empty(vnetId) ? subscription().subscriptionId : vnetParts[2]
     existingVnetResourceGroupName: empty(vnetId) ? resourceGroup().name : vnetParts[4]
@@ -161,13 +151,13 @@ module vnet 'modules-network-secured/network-agent-vnet.bicep' = {
     agentSubnetPrefix: agentSubnetPrefix
     peSubnetPrefix: peSubnetPrefix
     firewallPrivateIp: firewallPrivateIp
-    routeTableName: namingMode == 'legacy' ? '' : 'rt-agent-${stem}'
+    routeTableName: routeTableName
     tags: resourceTags
   }
 }
 
 module validateExistingResources 'modules-network-secured/validate-existing-resources.bicep' = {
-  name: 'validate-data-${stem}'
+  name: 'validate-data-${deploymentSuffix}'
   params: {
     aiSearchResourceId: aiSearchResourceId
     azureStorageAccountResourceId: azureStorageAccountResourceId
@@ -176,7 +166,7 @@ module validateExistingResources 'modules-network-secured/validate-existing-reso
 }
 
 module data 'modules-network-secured/standard-dependent-resources.bicep' = {
-  name: 'data-prerequisites-${stem}'
+  name: 'data-prerequisites-${deploymentSuffix}'
   params: {
     location: location
     aiSearchName: aiSearchName
@@ -208,7 +198,7 @@ module data 'modules-network-secured/standard-dependent-resources.bicep' = {
 }
 
 module dns 'modules-network-secured/private-dns-zones.bicep' = {
-  name: 'dns-prerequisites-${stem}'
+  name: 'dns-prerequisites-${deploymentSuffix}'
   params: {
     zoneNames: dnsZoneNames
     vnetId: vnet.outputs.virtualNetworkId
@@ -216,6 +206,7 @@ module dns 'modules-network-secured/private-dns-zones.bicep' = {
     dnsZoneResourceGroupName: dnsZoneResourceGroupName
     existingDnsZoneResourceIds: existingDnsZoneResourceIds
     existingDnsZones: existingDnsZones
+    dnsZoneLinkName: dnsZoneLinkName
     dnsZoneLinkNames: dnsZoneLinkNames
     tags: resourceTags
   }

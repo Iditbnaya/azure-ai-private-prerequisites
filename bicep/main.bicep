@@ -1,6 +1,6 @@
 // Adapted from microsoft-foundry/foundry-samples Template 15.
 targetScope = 'resourceGroup'
-import { namingStem, checkedResourceId } from 'modules-network-secured/deployment-functions.bicep'
+import { checkedResourceName, checkedResourceId } from 'modules-network-secured/deployment-functions.bicep'
 
 @description('Select the same region as Stage 1. Confirm regional SKU, model and quota availability before deployment.')
 @allowed([
@@ -29,33 +29,27 @@ import { namingStem, checkedResourceId } from 'modules-network-secured/deploymen
   'westus3'
 ])
 param location string
+@description('Workload tag only; does not change resource names.')
 @minLength(1)
 @maxLength(6)
 param workload string = 'ai'
 @allowed(['dev', 'test', 'prod'])
 param env string = 'prod'
-@minLength(1)
-@maxLength(6)
-param regionCode string = 'region'
-@minLength(2)
-@maxLength(2)
-param instance string = '01'
-@allowed(['normalized', 'legacy'])
-param namingMode string = 'normalized'
+@description('Additional policy tags. Workload, environment and region tags are enforced by the template.')
 param tags object = {}
-var resourceTags = union(tags, { workload: workload, environment: env, region: location, instance: instance })
-var stem = namingStem(workload, env, regionCode, instance)
-@description('Optional exact name for the Azure AI Foundry account resource, not your personal Azure account. Leave blank to generate a name. Keep the same name when redeploying.')
-param accountName string = ''
-@description('Optional exact name for the project inside the Azure AI Foundry account. Leave blank to generate a name. Keep the same name when redeploying.')
-param projectName string = ''
-
-@description('Legacy prefix for generated account and data-service names. Account Name takes precedence for the account only.')
+var resourceTags = union(tags, { workload: workload, environment: env, region: location })
+@description('Exact name for the Azure AI Foundry account resource, not your personal Azure account. Also used for its custom subdomain; choose a globally unique name and retain it on reruns.')
+@minLength(2)
+@maxLength(64)
+param accountName string
+@description('Exact name for the project inside the Azure AI Foundry account. Keep the same name when redeploying.')
 @minLength(1)
-@maxLength(13)
-param aiServices string = 'aiservices'
+param projectName string
 
 // Model deployment parameters
+@description('Exact name for your model deployment. This is separate from the catalog Model Name below.')
+@minLength(1)
+param modelDeploymentName string
 @description('The name of the model you want to deploy')
 param modelName string = 'gpt-4.1'
 @description('The provider of your model')
@@ -68,19 +62,9 @@ param modelSkuName string = 'GlobalStandard'
 @minValue(1)
 param modelCapacity int = 30
 
-@description('Legacy naming seed. For an existing timestamp-named deployment, pass its original timestamp on every rerun. Empty uses a stable resource-group seed.')
-param deploymentTimestamp string = ''
-var uniqueSuffix = substring(
-  uniqueString('${resourceGroup().id}-${deploymentTimestamp}'),
-  0,
-  empty(deploymentTimestamp) ? 8 : 4
-)
-var resolvedAccountName = !empty(accountName)
-  ? accountName
-  : (namingMode == 'legacy' ? toLower('${aiServices}${uniqueSuffix}') : 'aif-${stem}')
-
-@description('Legacy project-name prefix, used only when namingMode is legacy and Project Name is blank.')
-param firstProjectName string = 'project'
+var uniqueSuffix = uniqueString(resourceGroup().id, deployment().name)
+var resolvedAccountName = checkedResourceName(accountName, 'accountName')
+var resolvedProjectName = checkedResourceName(projectName, 'projectName')
 
 @description('This project will be a sub-resource of your account')
 param projectDescription string = 'A project for the AI Foundry account with network secured deployed Agent'
@@ -89,15 +73,15 @@ param projectDescription string = 'A project for the AI Foundry account with net
 param displayName string = 'network secured agent project'
 
 // Virtual Network parameters
-@description('Virtual Network name')
-param vnetName string = namingMode == 'legacy'
-  ? 'agent-vnet-test'
-  : 'vnet-${namingStem(workload, env, regionCode, instance)}'
+@description('Exact VNet name, required for creation. Leave blank when reusing Stage 1 through existingVnetResourceId.')
+param vnetName string = ''
 
 @description('The name of Agents Subnet')
+@minLength(1)
 param agentSubnetName string = 'agent-subnet'
 
 @description('The name of Private Endpoint subnet')
+@minLength(1)
 param peSubnetName string = 'pe-subnet'
 
 // Existing resources
@@ -124,6 +108,10 @@ param azureCosmosDBAccountResourceId string = ''
 param dnsZonesSubscriptionId string = ''
 param dnsZoneResourceGroupName string = resourceGroup().name
 param existingDnsZoneResourceIds object = {}
+@description('Exact VNet link name to use in each private DNS zone. Match Stage 1 and retain it on reruns.')
+@minLength(1)
+param dnsZoneLinkName string
+@description('Optional per-zone link names, keyed by zone FQDN. Takes precedence over dnsZoneLinkName for the specified zones.')
 param dnsZoneLinkNames object = {}
 
 @description('Object mapping DNS zone names to their resource group')
@@ -148,6 +136,21 @@ param dnsZoneNames array = [
 
 @description('Existing firewall private IP. Empty creates no UDR; both subnets remain private.')
 param firewallPrivateIp string = ''
+@description('Exact route table name, required only when firewallPrivateIp is supplied. Match Stage 1 and retain it on reruns.')
+param routeTableName string = ''
+
+@description('Exact name for the Foundry account private endpoint.')
+@minLength(1)
+param aiAccountPrivateEndpointName string
+@description('Exact name for the Search private endpoint.')
+@minLength(1)
+param aiSearchPrivateEndpointName string
+@description('Exact name for the storage Blob private endpoint.')
+@minLength(1)
+param storagePrivateEndpointName string
+@description('Exact name for the Cosmos DB private endpoint.')
+@minLength(1)
+param cosmosDBPrivateEndpointName string
 
 @description('Search replicas. Three supports query and indexing availability; validate regional capacity and SKU limits.')
 @minValue(1)
@@ -191,20 +194,12 @@ param cosmosBackupRetentionInHours int = 24
 @allowed(['Geo', 'Local', 'Zone'])
 param cosmosBackupStorageRedundancy string = 'Geo'
 
-var resolvedProjectName = !empty(projectName)
-  ? projectName
-  : (namingMode == 'legacy' ? toLower('${firstProjectName}${uniqueSuffix}') : 'proj-${stem}')
-param cosmosDBName string = namingMode == 'legacy'
-  ? toLower('${aiServices}${substring(uniqueString('${resourceGroup().id}-${deploymentTimestamp}'), 0, empty(deploymentTimestamp) ? 8 : 4)}cosmosdb')
-  : 'cosmos-${namingStem(workload, env, regionCode, instance)}'
-param aiSearchName string = namingMode == 'legacy'
-  ? toLower('${aiServices}${substring(uniqueString('${resourceGroup().id}-${deploymentTimestamp}'), 0, empty(deploymentTimestamp) ? 8 : 4)}search')
-  : 'srch-${namingStem(workload, env, regionCode, instance)}'
-param azureStorageName string = namingMode == 'legacy'
-  ? (empty(deploymentTimestamp)
-      ? toLower('st${uniqueString(resourceGroup().id, aiServices)}')
-      : toLower('${aiServices}${substring(uniqueString('${resourceGroup().id}-${deploymentTimestamp}'), 0, 4)}storage'))
-  : 'st${replace(namingStem(workload, env, regionCode, instance), '-', '')}'
+@description('Exact, globally unique Cosmos DB account name (3-44 lowercase letters, digits or hyphens). Required for creation; ignored when azureCosmosDBAccountResourceId is supplied.')
+param cosmosDBName string = ''
+@description('Exact, globally unique Search service name (2-60 lowercase letters, digits or hyphens). Required for creation; ignored when aiSearchResourceId is supplied.')
+param aiSearchName string = ''
+@description('Exact, globally unique storage account name (3-24 lowercase letters or digits). Required for creation; ignored when azureStorageAccountResourceId is supplied.')
+param azureStorageName string = ''
 
 // Check if existing resources have been passed in
 var storagePassedIn = azureStorageAccountResourceId != ''
@@ -227,8 +222,7 @@ var azureStorageResourceGroupName = storagePassedIn ? storageParts[4] : resource
 var vnetParts = split(checkedResourceId(existingVnetResourceId, 'Microsoft.Network/virtualNetworks'), '/')
 var vnetSubscriptionId = existingVnetPassedIn ? vnetParts[2] : subscription().subscriptionId
 var vnetResourceGroupName = existingVnetPassedIn ? vnetParts[4] : resourceGroup().name
-var existingVnetName = existingVnetPassedIn ? last(vnetParts) : vnetName
-var trimVnetName = trim(existingVnetName)
+var resolvedVnetName = existingVnetPassedIn ? last(vnetParts) : checkedResourceName(vnetName, 'vnetName')
 
 // Resolve DNS zones subscription ID
 var resolvedDnsZonesSubscriptionId = empty(dnsZonesSubscriptionId)
@@ -236,16 +230,15 @@ var resolvedDnsZonesSubscriptionId = empty(dnsZonesSubscriptionId)
   : dnsZonesSubscriptionId
 
 @description('The name of the project capability host to be created')
-param projectCapHost string = namingMode == 'legacy'
-  ? 'caphostproj'
-  : 'caphost-${namingStem(workload, env, regionCode, instance)}'
+@minLength(1)
+param projectCapHost string
 
 // Create Virtual Network and Subnets
 module vnet 'modules-network-secured/network-agent-vnet.bicep' = {
-  name: 'vnet-${trimVnetName}-${uniqueSuffix}-deployment'
+  name: 'vnet-${uniqueSuffix}-deployment'
   params: {
     location: location
-    vnetName: trimVnetName
+    vnetName: resolvedVnetName
     useExistingVnet: existingVnetPassedIn
     existingVnetResourceGroupName: vnetResourceGroupName
     agentSubnetName: agentSubnetName
@@ -255,7 +248,7 @@ module vnet 'modules-network-secured/network-agent-vnet.bicep' = {
     peSubnetPrefix: peSubnetPrefix
     existingVnetSubscriptionId: vnetSubscriptionId
     firewallPrivateIp: firewallPrivateIp
-    routeTableName: namingMode == 'legacy' ? '' : 'rt-agent-${stem}'
+    routeTableName: routeTableName
     tags: resourceTags
   }
 }
@@ -264,10 +257,11 @@ module vnet 'modules-network-secured/network-agent-vnet.bicep' = {
   Create the AI Services account and model deployment
 */
 module aiAccount 'modules-network-secured/ai-account-identity.bicep' = {
-  name: '${resolvedAccountName}-${uniqueSuffix}-deployment'
+  name: 'account-${uniqueSuffix}-deployment'
   params: {
     accountName: resolvedAccountName
     location: location
+    modelDeploymentName: checkedResourceName(modelDeploymentName, 'modelDeploymentName')
     modelName: modelName
     modelFormat: modelFormat
     modelVersion: modelVersion
@@ -364,9 +358,13 @@ module privateEndpointAndDNS 'modules-network-secured/private-endpoint-and-dns.b
     dnsZonesSubscriptionId: resolvedDnsZonesSubscriptionId
     dnsZoneResourceGroupName: dnsZoneResourceGroupName
     existingDnsZoneResourceIds: existingDnsZoneResourceIds
+    dnsZoneLinkName: dnsZoneLinkName
     dnsZoneLinkNames: dnsZoneLinkNames
     dnsZoneNames: dnsZoneNames
-    nameStem: namingMode == 'legacy' ? '' : stem
+    aiAccountPrivateEndpointName: checkedResourceName(aiAccountPrivateEndpointName, 'aiAccountPrivateEndpointName')
+    aiSearchPrivateEndpointName: checkedResourceName(aiSearchPrivateEndpointName, 'aiSearchPrivateEndpointName')
+    storagePrivateEndpointName: checkedResourceName(storagePrivateEndpointName, 'storagePrivateEndpointName')
+    cosmosDBPrivateEndpointName: checkedResourceName(cosmosDBPrivateEndpointName, 'cosmosDBPrivateEndpointName')
     tags: resourceTags
   }
   dependsOn: [
@@ -380,7 +378,7 @@ module privateEndpointAndDNS 'modules-network-secured/private-endpoint-and-dns.b
   Creates a new project (sub-resource of the AI Services account)
 */
 module aiProject 'modules-network-secured/ai-project-identity.bicep' = {
-  name: '${resolvedProjectName}-${uniqueSuffix}-deployment'
+  name: 'project-${uniqueSuffix}-deployment'
   params: {
     projectName: resolvedProjectName
     projectDescription: projectDescription
@@ -417,7 +415,7 @@ module formatProjectWorkspaceId 'modules-network-secured/format-project-workspac
   Assigns the project SMI the storage blob data contributor role
 */
 module storageAccountRoleAssignment 'modules-network-secured/azure-storage-account-role-assignment.bicep' = {
-  name: 'storage-${azureStorageName}-${uniqueSuffix}-deployment'
+  name: 'storage-${uniqueSuffix}-deployment'
   scope: resourceGroup(azureStorageSubscriptionId, azureStorageResourceGroupName)
   params: {
     azureStorageName: aiDependencies.outputs.azureStorageName
@@ -466,7 +464,7 @@ module addProjectCapabilityHost 'modules-network-secured/add-project-capability-
     cosmosDBConnection: aiProject.outputs.cosmosDBConnection
     azureStorageConnection: aiProject.outputs.azureStorageConnection
     aiSearchConnection: aiProject.outputs.aiSearchConnection
-    projectCapHost: projectCapHost
+    projectCapHost: checkedResourceName(projectCapHost, 'projectCapHost')
   }
   dependsOn: [
     aiSearch
@@ -487,7 +485,6 @@ module storageContainersRoleAssignment 'modules-network-secured/blob-storage-con
     aiProjectPrincipalId: aiProject.outputs.projectPrincipalId
     storageName: aiDependencies.outputs.azureStorageName
     workspaceId: formatProjectWorkspaceId.outputs.projectWorkspaceIdGuid
-    useLegacyRoleAssignmentName: namingMode == 'legacy'
   }
   dependsOn: [
     addProjectCapabilityHost

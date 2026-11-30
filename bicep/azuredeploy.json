@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.44.1.10279",
-      "templateHash": "16931844922966033631"
+      "templateHash": "15186747117873958513"
     }
   },
   "functions": [
@@ -34,28 +34,20 @@
             }
           }
         },
-        "namingStem": {
+        "checkedResourceName": {
           "parameters": [
             {
               "type": "string",
-              "name": "workload"
+              "name": "value"
             },
             {
               "type": "string",
-              "name": "env"
-            },
-            {
-              "type": "string",
-              "name": "region"
-            },
-            {
-              "type": "string",
-              "name": "instance"
+              "name": "parameterName"
             }
           ],
           "output": {
             "type": "string",
-            "value": "[format('{0}-{1}-{2}-{3}', _1.normalizedToken(parameters('workload')), _1.normalizedToken(parameters('env')), _1.normalizedToken(parameters('region')), _1.normalizedToken(parameters('instance')))]"
+            "value": "[if(and(not(empty(trim(parameters('value')))), equals(parameters('value'), trim(parameters('value')))), parameters('value'), fail(format('{0} requires an explicit resource name without surrounding whitespace.', parameters('parameterName'))))]"
           },
           "metadata": {
             "__bicep_imported_from!": {
@@ -68,23 +60,6 @@
     {
       "namespace": "_1",
       "members": {
-        "normalizedToken": {
-          "parameters": [
-            {
-              "type": "string",
-              "name": "value"
-            }
-          ],
-          "output": {
-            "type": "string",
-            "value": "[if(and(greater(length(trim(parameters('value'))), 0), equals(length(filter(range(0, length(trim(parameters('value')))), lambda('i', not(contains('abcdefghijklmnopqrstuvwxyz0123456789', substring(toLower(trim(parameters('value'))), lambdaVariables('i'), 1)))))), 0)), toLower(trim(parameters('value'))), fail('Naming tokens must contain only letters and digits.'))]"
-          },
-          "metadata": {
-            "__bicep_imported_from!": {
-              "sourceTemplate": "modules-network-secured/deployment-functions.bicep"
-            }
-          }
-        },
         "validIdParts": {
           "parameters": [
             {
@@ -145,7 +120,10 @@
       "type": "string",
       "defaultValue": "ai",
       "minLength": 1,
-      "maxLength": 6
+      "maxLength": 6,
+      "metadata": {
+        "description": "Workload tag only; does not change resource names."
+      }
     },
     "env": {
       "type": "string",
@@ -156,51 +134,33 @@
         "prod"
       ]
     },
-    "regionCode": {
-      "type": "string",
-      "defaultValue": "region",
-      "minLength": 1,
-      "maxLength": 6
-    },
-    "instance": {
-      "type": "string",
-      "defaultValue": "01",
-      "minLength": 2,
-      "maxLength": 2
-    },
-    "namingMode": {
-      "type": "string",
-      "defaultValue": "normalized",
-      "allowedValues": [
-        "normalized",
-        "legacy"
-      ]
-    },
     "tags": {
       "type": "object",
-      "defaultValue": {}
+      "defaultValue": {},
+      "metadata": {
+        "description": "Additional policy tags. Workload, environment and region tags are enforced by the template."
+      }
     },
     "accountName": {
       "type": "string",
-      "defaultValue": "",
+      "minLength": 2,
+      "maxLength": 64,
       "metadata": {
-        "description": "Optional exact name for the Azure AI Foundry account resource, not your personal Azure account. Leave blank to generate a name. Keep the same name when redeploying."
+        "description": "Exact name for the Azure AI Foundry account resource, not your personal Azure account. Also used for its custom subdomain; choose a globally unique name and retain it on reruns."
       }
     },
     "projectName": {
       "type": "string",
-      "defaultValue": "",
+      "minLength": 1,
       "metadata": {
-        "description": "Optional exact name for the project inside the Azure AI Foundry account. Leave blank to generate a name. Keep the same name when redeploying."
+        "description": "Exact name for the project inside the Azure AI Foundry account. Keep the same name when redeploying."
       }
     },
-    "aiServices": {
+    "modelDeploymentName": {
       "type": "string",
-      "defaultValue": "aiservices",
       "minLength": 1,
-      "maxLength": 13,
       "metadata": {
-        "description": "Legacy prefix for generated account and data-service names. Account Name takes precedence for the account only."
+        "description": "Exact name for your model deployment. This is separate from the catalog Model Name below."
       }
     },
     "modelName": {
@@ -239,20 +199,6 @@
         "description": "The tokens per minute (TPM) of your model deployment"
       }
     },
-    "deploymentTimestamp": {
-      "type": "string",
-      "defaultValue": "",
-      "metadata": {
-        "description": "Legacy naming seed. For an existing timestamp-named deployment, pass its original timestamp on every rerun. Empty uses a stable resource-group seed."
-      }
-    },
-    "firstProjectName": {
-      "type": "string",
-      "defaultValue": "project",
-      "metadata": {
-        "description": "Legacy project-name prefix, used only when namingMode is legacy and Project Name is blank."
-      }
-    },
     "projectDescription": {
       "type": "string",
       "defaultValue": "A project for the AI Foundry account with network secured deployed Agent",
@@ -269,14 +215,15 @@
     },
     "vnetName": {
       "type": "string",
-      "defaultValue": "[if(equals(parameters('namingMode'), 'legacy'), 'agent-vnet-test', format('vnet-{0}', __bicep.namingStem(parameters('workload'), parameters('env'), parameters('regionCode'), parameters('instance'))))]",
+      "defaultValue": "",
       "metadata": {
-        "description": "Virtual Network name"
+        "description": "Exact VNet name, required for creation. Leave blank when reusing Stage 1 through existingVnetResourceId."
       }
     },
     "agentSubnetName": {
       "type": "string",
       "defaultValue": "agent-subnet",
+      "minLength": 1,
       "metadata": {
         "description": "The name of Agents Subnet"
       }
@@ -284,6 +231,7 @@
     "peSubnetName": {
       "type": "string",
       "defaultValue": "pe-subnet",
+      "minLength": 1,
       "metadata": {
         "description": "The name of Private Endpoint subnet"
       }
@@ -352,9 +300,19 @@
       "type": "object",
       "defaultValue": {}
     },
+    "dnsZoneLinkName": {
+      "type": "string",
+      "minLength": 1,
+      "metadata": {
+        "description": "Exact VNet link name to use in each private DNS zone. Match Stage 1 and retain it on reruns."
+      }
+    },
     "dnsZoneLinkNames": {
       "type": "object",
-      "defaultValue": {}
+      "defaultValue": {},
+      "metadata": {
+        "description": "Optional per-zone link names, keyed by zone FQDN. Takes precedence over dnsZoneLinkName for the specified zones."
+      }
     },
     "existingDnsZones": {
       "type": "object",
@@ -389,6 +347,41 @@
       "defaultValue": "",
       "metadata": {
         "description": "Existing firewall private IP. Empty creates no UDR; both subnets remain private."
+      }
+    },
+    "routeTableName": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Exact route table name, required only when firewallPrivateIp is supplied. Match Stage 1 and retain it on reruns."
+      }
+    },
+    "aiAccountPrivateEndpointName": {
+      "type": "string",
+      "minLength": 1,
+      "metadata": {
+        "description": "Exact name for the Foundry account private endpoint."
+      }
+    },
+    "aiSearchPrivateEndpointName": {
+      "type": "string",
+      "minLength": 1,
+      "metadata": {
+        "description": "Exact name for the Search private endpoint."
+      }
+    },
+    "storagePrivateEndpointName": {
+      "type": "string",
+      "minLength": 1,
+      "metadata": {
+        "description": "Exact name for the storage Blob private endpoint."
+      }
+    },
+    "cosmosDBPrivateEndpointName": {
+      "type": "string",
+      "minLength": 1,
+      "metadata": {
+        "description": "Exact name for the Cosmos DB private endpoint."
       }
     },
     "searchReplicaCount": {
@@ -504,30 +497,38 @@
     },
     "cosmosDBName": {
       "type": "string",
-      "defaultValue": "[if(equals(parameters('namingMode'), 'legacy'), toLower(format('{0}{1}cosmosdb', parameters('aiServices'), substring(uniqueString(format('{0}-{1}', resourceGroup().id, parameters('deploymentTimestamp'))), 0, if(empty(parameters('deploymentTimestamp')), 8, 4)))), format('cosmos-{0}', __bicep.namingStem(parameters('workload'), parameters('env'), parameters('regionCode'), parameters('instance'))))]"
+      "defaultValue": "",
+      "metadata": {
+        "description": "Exact, globally unique Cosmos DB account name (3-44 lowercase letters, digits or hyphens). Required for creation; ignored when azureCosmosDBAccountResourceId is supplied."
+      }
     },
     "aiSearchName": {
       "type": "string",
-      "defaultValue": "[if(equals(parameters('namingMode'), 'legacy'), toLower(format('{0}{1}search', parameters('aiServices'), substring(uniqueString(format('{0}-{1}', resourceGroup().id, parameters('deploymentTimestamp'))), 0, if(empty(parameters('deploymentTimestamp')), 8, 4)))), format('srch-{0}', __bicep.namingStem(parameters('workload'), parameters('env'), parameters('regionCode'), parameters('instance'))))]"
+      "defaultValue": "",
+      "metadata": {
+        "description": "Exact, globally unique Search service name (2-60 lowercase letters, digits or hyphens). Required for creation; ignored when aiSearchResourceId is supplied."
+      }
     },
     "azureStorageName": {
       "type": "string",
-      "defaultValue": "[if(equals(parameters('namingMode'), 'legacy'), if(empty(parameters('deploymentTimestamp')), toLower(format('st{0}', uniqueString(resourceGroup().id, parameters('aiServices')))), toLower(format('{0}{1}storage', parameters('aiServices'), substring(uniqueString(format('{0}-{1}', resourceGroup().id, parameters('deploymentTimestamp'))), 0, 4)))), format('st{0}', replace(__bicep.namingStem(parameters('workload'), parameters('env'), parameters('regionCode'), parameters('instance')), '-', '')))]"
+      "defaultValue": "",
+      "metadata": {
+        "description": "Exact, globally unique storage account name (3-24 lowercase letters or digits). Required for creation; ignored when azureStorageAccountResourceId is supplied."
+      }
     },
     "projectCapHost": {
       "type": "string",
-      "defaultValue": "[if(equals(parameters('namingMode'), 'legacy'), 'caphostproj', format('caphost-{0}', __bicep.namingStem(parameters('workload'), parameters('env'), parameters('regionCode'), parameters('instance'))))]",
+      "minLength": 1,
       "metadata": {
         "description": "The name of the project capability host to be created"
       }
     }
   },
   "variables": {
-    "resourceTags": "[union(parameters('tags'), createObject('workload', parameters('workload'), 'environment', parameters('env'), 'region', parameters('location'), 'instance', parameters('instance')))]",
-    "stem": "[__bicep.namingStem(parameters('workload'), parameters('env'), parameters('regionCode'), parameters('instance'))]",
-    "uniqueSuffix": "[substring(uniqueString(format('{0}-{1}', resourceGroup().id, parameters('deploymentTimestamp'))), 0, if(empty(parameters('deploymentTimestamp')), 8, 4))]",
-    "resolvedAccountName": "[if(not(empty(parameters('accountName'))), parameters('accountName'), if(equals(parameters('namingMode'), 'legacy'), toLower(format('{0}{1}', parameters('aiServices'), variables('uniqueSuffix'))), format('aif-{0}', variables('stem'))))]",
-    "resolvedProjectName": "[if(not(empty(parameters('projectName'))), parameters('projectName'), if(equals(parameters('namingMode'), 'legacy'), toLower(format('{0}{1}', parameters('firstProjectName'), variables('uniqueSuffix'))), format('proj-{0}', variables('stem'))))]",
+    "resourceTags": "[union(parameters('tags'), createObject('workload', parameters('workload'), 'environment', parameters('env'), 'region', parameters('location')))]",
+    "uniqueSuffix": "[uniqueString(resourceGroup().id, deployment().name)]",
+    "resolvedAccountName": "[__bicep.checkedResourceName(parameters('accountName'), 'accountName')]",
+    "resolvedProjectName": "[__bicep.checkedResourceName(parameters('projectName'), 'projectName')]",
     "storagePassedIn": "[not(equals(parameters('azureStorageAccountResourceId'), ''))]",
     "searchPassedIn": "[not(equals(parameters('aiSearchResourceId'), ''))]",
     "cosmosPassedIn": "[not(equals(parameters('azureCosmosDBAccountResourceId'), ''))]",
@@ -544,15 +545,14 @@
     "vnetParts": "[split(__bicep.checkedResourceId(parameters('existingVnetResourceId'), 'Microsoft.Network/virtualNetworks'), '/')]",
     "vnetSubscriptionId": "[if(variables('existingVnetPassedIn'), variables('vnetParts')[2], subscription().subscriptionId)]",
     "vnetResourceGroupName": "[if(variables('existingVnetPassedIn'), variables('vnetParts')[4], resourceGroup().name)]",
-    "existingVnetName": "[if(variables('existingVnetPassedIn'), last(variables('vnetParts')), parameters('vnetName'))]",
-    "trimVnetName": "[trim(variables('existingVnetName'))]",
+    "resolvedVnetName": "[if(variables('existingVnetPassedIn'), last(variables('vnetParts')), __bicep.checkedResourceName(parameters('vnetName'), 'vnetName'))]",
     "resolvedDnsZonesSubscriptionId": "[if(empty(parameters('dnsZonesSubscriptionId')), subscription().subscriptionId, parameters('dnsZonesSubscriptionId'))]"
   },
   "resources": {
     "vnet": {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
-      "name": "[format('vnet-{0}-{1}-deployment', variables('trimVnetName'), variables('uniqueSuffix'))]",
+      "name": "[format('vnet-{0}-deployment', variables('uniqueSuffix'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -563,7 +563,7 @@
             "value": "[parameters('location')]"
           },
           "vnetName": {
-            "value": "[variables('trimVnetName')]"
+            "value": "[variables('resolvedVnetName')]"
           },
           "useExistingVnet": {
             "value": "[variables('existingVnetPassedIn')]"
@@ -592,21 +592,52 @@
           "firewallPrivateIp": {
             "value": "[parameters('firewallPrivateIp')]"
           },
-          "routeTableName": "[if(equals(parameters('namingMode'), 'legacy'), createObject('value', ''), createObject('value', format('rt-agent-{0}', variables('stem'))))]",
+          "routeTableName": {
+            "value": "[parameters('routeTableName')]"
+          },
           "tags": {
             "value": "[variables('resourceTags')]"
           }
         },
         "template": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
           "contentVersion": "1.0.0.0",
           "metadata": {
             "_generator": {
               "name": "bicep",
               "version": "0.44.1.10279",
-              "templateHash": "3505762278458287339"
+              "templateHash": "13878908568513421665"
             }
           },
+          "functions": [
+            {
+              "namespace": "__bicep",
+              "members": {
+                "checkedResourceName": {
+                  "parameters": [
+                    {
+                      "type": "string",
+                      "name": "value"
+                    },
+                    {
+                      "type": "string",
+                      "name": "parameterName"
+                    }
+                  ],
+                  "output": {
+                    "type": "string",
+                    "value": "[if(and(not(empty(trim(parameters('value')))), equals(parameters('value'), trim(parameters('value')))), parameters('value'), fail(format('{0} requires an explicit resource name without surrounding whitespace.', parameters('parameterName'))))]"
+                  },
+                  "metadata": {
+                    "__bicep_imported_from!": {
+                      "sourceTemplate": "deployment-functions.bicep"
+                    }
+                  }
+                }
+              }
+            }
+          ],
           "parameters": {
             "location": {
               "type": "string",
@@ -692,8 +723,8 @@
               "defaultValue": ""
             }
           },
-          "resources": [
-            {
+          "resources": {
+            "newVNet": {
               "condition": "[not(parameters('useExistingVnet'))]",
               "type": "Microsoft.Resources/deployments",
               "apiVersion": "2025-04-01",
@@ -711,9 +742,9 @@
                     "value": "[parameters('vnetName')]"
                   },
                   "agentSubnetName": {
-                    "value": "[parameters('agentSubnetName')]"
+                    "value": "[__bicep.checkedResourceName(parameters('agentSubnetName'), 'agentSubnetName')]"
                   },
-                  "peSubnetName": "[if(not(equals(parameters('agentSubnetName'), parameters('peSubnetName'))), createObject('value', parameters('peSubnetName')), createObject('value', fail('Agent and PE subnet names must be distinct.')))]",
+                  "peSubnetName": "[if(not(equals(parameters('agentSubnetName'), parameters('peSubnetName'))), createObject('value', __bicep.checkedResourceName(parameters('peSubnetName'), 'peSubnetName')), createObject('value', fail('Agent and PE subnet names must be distinct.')))]",
                   "vnetAddressPrefix": {
                     "value": "[parameters('vnetAddressPrefix')]"
                   },
@@ -726,9 +757,7 @@
                   "firewallPrivateIp": {
                     "value": "[parameters('firewallPrivateIp')]"
                   },
-                  "routeTableName": {
-                    "value": "[parameters('routeTableName')]"
-                  },
+                  "routeTableName": "[if(empty(parameters('firewallPrivateIp')), createObject('value', parameters('routeTableName')), createObject('value', __bicep.checkedResourceName(parameters('routeTableName'), 'routeTableName')))]",
                   "tags": {
                     "value": "[parameters('tags')]"
                   }
@@ -741,7 +770,7 @@
                     "_generator": {
                       "name": "bicep",
                       "version": "0.44.1.10279",
-                      "templateHash": "14652178319689708497"
+                      "templateHash": "557487127014373050"
                     }
                   },
                   "functions": [
@@ -926,7 +955,7 @@
                       "condition": "[not(empty(parameters('firewallPrivateIp')))]",
                       "type": "Microsoft.Network/routeTables",
                       "apiVersion": "2024-05-01",
-                      "name": "[if(empty(parameters('routeTableName')), format('{0}-agent-udr', parameters('vnetName')), parameters('routeTableName'))]",
+                      "name": "[parameters('routeTableName')]",
                       "location": "[parameters('location')]",
                       "tags": "[parameters('tags')]",
                       "properties": {
@@ -961,7 +990,7 @@
                             "properties": {
                               "addressPrefix": "[variables('network').agent]",
                               "defaultOutboundAccess": false,
-                              "routeTable": "[if(not(empty(parameters('firewallPrivateIp'))), createObject('id', resourceId('Microsoft.Network/routeTables', if(empty(parameters('routeTableName')), format('{0}-agent-udr', parameters('vnetName')), parameters('routeTableName')))), null())]",
+                              "routeTable": "[if(not(empty(parameters('firewallPrivateIp'))), createObject('id', resourceId('Microsoft.Network/routeTables', parameters('routeTableName'))), null())]",
                               "delegations": [
                                 {
                                   "name": "Microsoft.App/environments",
@@ -1036,7 +1065,7 @@
                 }
               }
             },
-            {
+            "existingVNet": {
               "condition": "[parameters('useExistingVnet')]",
               "type": "Microsoft.Resources/deployments",
               "apiVersion": "2025-04-01",
@@ -1062,9 +1091,9 @@
                     "value": "[parameters('existingVnetSubscriptionId')]"
                   },
                   "agentSubnetName": {
-                    "value": "[parameters('agentSubnetName')]"
+                    "value": "[__bicep.checkedResourceName(parameters('agentSubnetName'), 'agentSubnetName')]"
                   },
-                  "peSubnetName": "[if(not(equals(parameters('agentSubnetName'), parameters('peSubnetName'))), createObject('value', parameters('peSubnetName')), createObject('value', fail('Agent and PE subnet names must be distinct.')))]",
+                  "peSubnetName": "[if(not(equals(parameters('agentSubnetName'), parameters('peSubnetName'))), createObject('value', __bicep.checkedResourceName(parameters('peSubnetName'), 'peSubnetName')), createObject('value', fail('Agent and PE subnet names must be distinct.')))]",
                   "agentSubnetPrefix": {
                     "value": "[parameters('agentSubnetPrefix')]"
                   },
@@ -1074,9 +1103,7 @@
                   "firewallPrivateIp": {
                     "value": "[parameters('firewallPrivateIp')]"
                   },
-                  "routeTableName": {
-                    "value": "[parameters('routeTableName')]"
-                  },
+                  "routeTableName": "[if(empty(parameters('firewallPrivateIp')), createObject('value', parameters('routeTableName')), createObject('value', __bicep.checkedResourceName(parameters('routeTableName'), 'routeTableName')))]",
                   "vnetAddressPrefix": {
                     "value": "[parameters('vnetAddressPrefix')]"
                   },
@@ -1092,7 +1119,7 @@
                     "_generator": {
                       "name": "bicep",
                       "version": "0.44.1.10279",
-                      "templateHash": "15959951859043513458"
+                      "templateHash": "13286241463010189376"
                     }
                   },
                   "functions": [
@@ -1297,7 +1324,7 @@
                       "condition": "[not(empty(parameters('firewallPrivateIp')))]",
                       "type": "Microsoft.Network/routeTables",
                       "apiVersion": "2024-05-01",
-                      "name": "[if(empty(parameters('routeTableName')), format('{0}-agent-udr', parameters('vnetName')), parameters('routeTableName'))]",
+                      "name": "[parameters('routeTableName')]",
                       "location": "[parameters('location')]",
                       "tags": "[parameters('tags')]",
                       "properties": {
@@ -1337,7 +1364,7 @@
                           "defaultOutboundAccess": {
                             "value": false
                           },
-                          "routeTableId": "[if(not(empty(parameters('firewallPrivateIp'))), createObject('value', resourceId('Microsoft.Network/routeTables', if(empty(parameters('routeTableName')), format('{0}-agent-udr', parameters('vnetName')), parameters('routeTableName')))), createObject('value', ''))]",
+                          "routeTableId": "[if(not(empty(parameters('firewallPrivateIp'))), createObject('value', resourceId('Microsoft.Network/routeTables', parameters('routeTableName'))), createObject('value', ''))]",
                           "delegations": {
                             "value": [
                               {
@@ -1648,23 +1675,23 @@
                 }
               }
             }
-          ],
+          },
           "outputs": {
             "virtualNetworkName": {
               "type": "string",
-              "value": "[if(parameters('useExistingVnet'), reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', parameters('existingVnetSubscriptionId'), parameters('existingVnetResourceGroupName')), 'Microsoft.Resources/deployments', 'existing-vnet-deployment'), '2025-04-01').outputs.virtualNetworkName.value, reference(resourceId('Microsoft.Resources/deployments', 'vnet-deployment'), '2025-04-01').outputs.virtualNetworkName.value)]"
+              "value": "[if(parameters('useExistingVnet'), reference('existingVNet').outputs.virtualNetworkName.value, reference('newVNet').outputs.virtualNetworkName.value)]"
             },
             "virtualNetworkId": {
               "type": "string",
-              "value": "[if(parameters('useExistingVnet'), reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', parameters('existingVnetSubscriptionId'), parameters('existingVnetResourceGroupName')), 'Microsoft.Resources/deployments', 'existing-vnet-deployment'), '2025-04-01').outputs.virtualNetworkId.value, reference(resourceId('Microsoft.Resources/deployments', 'vnet-deployment'), '2025-04-01').outputs.virtualNetworkId.value)]"
+              "value": "[if(parameters('useExistingVnet'), reference('existingVNet').outputs.virtualNetworkId.value, reference('newVNet').outputs.virtualNetworkId.value)]"
             },
             "virtualNetworkSubscriptionId": {
               "type": "string",
-              "value": "[if(parameters('useExistingVnet'), reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', parameters('existingVnetSubscriptionId'), parameters('existingVnetResourceGroupName')), 'Microsoft.Resources/deployments', 'existing-vnet-deployment'), '2025-04-01').outputs.virtualNetworkSubscriptionId.value, reference(resourceId('Microsoft.Resources/deployments', 'vnet-deployment'), '2025-04-01').outputs.virtualNetworkSubscriptionId.value)]"
+              "value": "[if(parameters('useExistingVnet'), reference('existingVNet').outputs.virtualNetworkSubscriptionId.value, reference('newVNet').outputs.virtualNetworkSubscriptionId.value)]"
             },
             "virtualNetworkResourceGroup": {
               "type": "string",
-              "value": "[if(parameters('useExistingVnet'), reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', parameters('existingVnetSubscriptionId'), parameters('existingVnetResourceGroupName')), 'Microsoft.Resources/deployments', 'existing-vnet-deployment'), '2025-04-01').outputs.virtualNetworkResourceGroup.value, reference(resourceId('Microsoft.Resources/deployments', 'vnet-deployment'), '2025-04-01').outputs.virtualNetworkResourceGroup.value)]"
+              "value": "[if(parameters('useExistingVnet'), reference('existingVNet').outputs.virtualNetworkResourceGroup.value, reference('newVNet').outputs.virtualNetworkResourceGroup.value)]"
             },
             "agentSubnetName": {
               "type": "string",
@@ -1676,23 +1703,23 @@
             },
             "agentSubnetId": {
               "type": "string",
-              "value": "[if(parameters('useExistingVnet'), reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', parameters('existingVnetSubscriptionId'), parameters('existingVnetResourceGroupName')), 'Microsoft.Resources/deployments', 'existing-vnet-deployment'), '2025-04-01').outputs.agentSubnetId.value, reference(resourceId('Microsoft.Resources/deployments', 'vnet-deployment'), '2025-04-01').outputs.agentSubnetId.value)]"
+              "value": "[if(parameters('useExistingVnet'), reference('existingVNet').outputs.agentSubnetId.value, reference('newVNet').outputs.agentSubnetId.value)]"
             },
             "peSubnetId": {
               "type": "string",
-              "value": "[if(parameters('useExistingVnet'), reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', parameters('existingVnetSubscriptionId'), parameters('existingVnetResourceGroupName')), 'Microsoft.Resources/deployments', 'existing-vnet-deployment'), '2025-04-01').outputs.peSubnetId.value, reference(resourceId('Microsoft.Resources/deployments', 'vnet-deployment'), '2025-04-01').outputs.peSubnetId.value)]"
+              "value": "[if(parameters('useExistingVnet'), reference('existingVNet').outputs.peSubnetId.value, reference('newVNet').outputs.peSubnetId.value)]"
             },
             "vnetAddressPrefix": {
               "type": "string",
-              "value": "[if(parameters('useExistingVnet'), reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', parameters('existingVnetSubscriptionId'), parameters('existingVnetResourceGroupName')), 'Microsoft.Resources/deployments', 'existing-vnet-deployment'), '2025-04-01').outputs.vnetAddressPrefix.value, reference(resourceId('Microsoft.Resources/deployments', 'vnet-deployment'), '2025-04-01').outputs.vnetAddressPrefix.value)]"
+              "value": "[if(parameters('useExistingVnet'), reference('existingVNet').outputs.vnetAddressPrefix.value, reference('newVNet').outputs.vnetAddressPrefix.value)]"
             },
             "agentSubnetPrefix": {
               "type": "string",
-              "value": "[if(parameters('useExistingVnet'), reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', parameters('existingVnetSubscriptionId'), parameters('existingVnetResourceGroupName')), 'Microsoft.Resources/deployments', 'existing-vnet-deployment'), '2025-04-01').outputs.agentSubnetPrefix.value, reference(resourceId('Microsoft.Resources/deployments', 'vnet-deployment'), '2025-04-01').outputs.agentSubnetPrefix.value)]"
+              "value": "[if(parameters('useExistingVnet'), reference('existingVNet').outputs.agentSubnetPrefix.value, reference('newVNet').outputs.agentSubnetPrefix.value)]"
             },
             "peSubnetPrefix": {
               "type": "string",
-              "value": "[if(parameters('useExistingVnet'), reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', parameters('existingVnetSubscriptionId'), parameters('existingVnetResourceGroupName')), 'Microsoft.Resources/deployments', 'existing-vnet-deployment'), '2025-04-01').outputs.peSubnetPrefix.value, reference(resourceId('Microsoft.Resources/deployments', 'vnet-deployment'), '2025-04-01').outputs.peSubnetPrefix.value)]"
+              "value": "[if(parameters('useExistingVnet'), reference('existingVNet').outputs.peSubnetPrefix.value, reference('newVNet').outputs.peSubnetPrefix.value)]"
             }
           }
         }
@@ -1701,7 +1728,7 @@
     "aiAccount": {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
-      "name": "[format('{0}-{1}-deployment', variables('resolvedAccountName'), variables('uniqueSuffix'))]",
+      "name": "[format('account-{0}-deployment', variables('uniqueSuffix'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -1713,6 +1740,9 @@
           },
           "location": {
             "value": "[parameters('location')]"
+          },
+          "modelDeploymentName": {
+            "value": "[__bicep.checkedResourceName(parameters('modelDeploymentName'), 'modelDeploymentName')]"
           },
           "modelName": {
             "value": "[parameters('modelName')]"
@@ -1743,7 +1773,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.44.1.10279",
-              "templateHash": "3239762223013885066"
+              "templateHash": "16519270822365902616"
             }
           },
           "parameters": {
@@ -1751,6 +1781,9 @@
               "type": "string"
             },
             "location": {
+              "type": "string"
+            },
+            "modelDeploymentName": {
               "type": "string"
             },
             "modelName": {
@@ -1811,7 +1844,7 @@
             {
               "type": "Microsoft.CognitiveServices/accounts/deployments",
               "apiVersion": "2025-04-01-preview",
-              "name": "[format('{0}/{1}', parameters('accountName'), parameters('modelName'))]",
+              "name": "[format('{0}/{1}', parameters('accountName'), parameters('modelDeploymentName'))]",
               "sku": {
                 "capacity": "[parameters('modelCapacity')]",
                 "name": "[parameters('modelSkuName')]"
@@ -2181,7 +2214,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.44.1.10279",
-              "templateHash": "16735482695913714985"
+              "templateHash": "985636293062207461"
             }
           },
           "functions": [
@@ -2202,6 +2235,27 @@
                   "output": {
                     "type": "string",
                     "value": "[if(or(empty(parameters('id')), _1.validIdParts(split(parameters('id'), '/'), parameters('resourceType'))), parameters('id'), fail(format('Expected a full resource-group-scoped ARM ID for {0}.', parameters('resourceType'))))]"
+                  },
+                  "metadata": {
+                    "__bicep_imported_from!": {
+                      "sourceTemplate": "deployment-functions.bicep"
+                    }
+                  }
+                },
+                "checkedResourceName": {
+                  "parameters": [
+                    {
+                      "type": "string",
+                      "name": "value"
+                    },
+                    {
+                      "type": "string",
+                      "name": "parameterName"
+                    }
+                  ],
+                  "output": {
+                    "type": "string",
+                    "value": "[if(and(not(empty(trim(parameters('value')))), equals(parameters('value'), trim(parameters('value')))), parameters('value'), fail(format('{0} requires an explicit resource name without surrounding whitespace.', parameters('parameterName'))))]"
                   },
                   "metadata": {
                     "__bicep_imported_from!": {
@@ -2425,7 +2479,7 @@
               "condition": "[not(parameters('cosmosDBExists'))]",
               "type": "Microsoft.DocumentDB/databaseAccounts",
               "apiVersion": "2024-11-15",
-              "name": "[parameters('cosmosDBName')]",
+              "name": "[if(parameters('cosmosDBExists'), variables('cosmosParts')[8], __bicep.checkedResourceName(parameters('cosmosDBName'), 'cosmosDBName'))]",
               "location": "[parameters('location')]",
               "tags": "[parameters('tags')]",
               "kind": "GlobalDocumentDB",
@@ -2473,7 +2527,7 @@
               "condition": "[not(parameters('aiSearchExists'))]",
               "type": "Microsoft.Search/searchServices",
               "apiVersion": "2024-06-01-preview",
-              "name": "[parameters('aiSearchName')]",
+              "name": "[if(parameters('aiSearchExists'), variables('acsParts')[8], __bicep.checkedResourceName(parameters('aiSearchName'), 'aiSearchName'))]",
               "location": "[parameters('location')]",
               "tags": "[parameters('tags')]",
               "identity": {
@@ -2512,7 +2566,7 @@
               "condition": "[not(parameters('azureStorageExists'))]",
               "type": "Microsoft.Storage/storageAccounts",
               "apiVersion": "2023-05-01",
-              "name": "[parameters('azureStorageName')]",
+              "name": "[if(parameters('azureStorageExists'), variables('azureStorageParts')[8], __bicep.checkedResourceName(parameters('azureStorageName'), 'azureStorageName'))]",
               "location": "[parameters('location')]",
               "tags": "[parameters('tags')]",
               "kind": "StorageV2",
@@ -2534,11 +2588,11 @@
           "outputs": {
             "aiSearchName": {
               "type": "string",
-              "value": "[if(parameters('aiSearchExists'), variables('acsParts')[8], parameters('aiSearchName'))]"
+              "value": "[if(parameters('aiSearchExists'), variables('acsParts')[8], if(parameters('aiSearchExists'), variables('acsParts')[8], __bicep.checkedResourceName(parameters('aiSearchName'), 'aiSearchName')))]"
             },
             "aiSearchID": {
               "type": "string",
-              "value": "[if(parameters('aiSearchExists'), extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', variables('acsParts')[2], variables('acsParts')[4]), 'Microsoft.Search/searchServices', variables('acsParts')[8]), resourceId('Microsoft.Search/searchServices', parameters('aiSearchName')))]"
+              "value": "[if(parameters('aiSearchExists'), extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', variables('acsParts')[2], variables('acsParts')[4]), 'Microsoft.Search/searchServices', variables('acsParts')[8]), resourceId('Microsoft.Search/searchServices', if(parameters('aiSearchExists'), variables('acsParts')[8], __bicep.checkedResourceName(parameters('aiSearchName'), 'aiSearchName'))))]"
             },
             "aiSearchServiceResourceGroupName": {
               "type": "string",
@@ -2550,11 +2604,11 @@
             },
             "azureStorageName": {
               "type": "string",
-              "value": "[if(parameters('azureStorageExists'), variables('azureStorageParts')[8], parameters('azureStorageName'))]"
+              "value": "[if(parameters('azureStorageExists'), variables('azureStorageParts')[8], if(parameters('azureStorageExists'), variables('azureStorageParts')[8], __bicep.checkedResourceName(parameters('azureStorageName'), 'azureStorageName')))]"
             },
             "azureStorageId": {
               "type": "string",
-              "value": "[if(parameters('azureStorageExists'), extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', variables('azureStorageParts')[2], variables('azureStorageParts')[4]), 'Microsoft.Storage/storageAccounts', variables('azureStorageParts')[8]), resourceId('Microsoft.Storage/storageAccounts', parameters('azureStorageName')))]"
+              "value": "[if(parameters('azureStorageExists'), extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', variables('azureStorageParts')[2], variables('azureStorageParts')[4]), 'Microsoft.Storage/storageAccounts', variables('azureStorageParts')[8]), resourceId('Microsoft.Storage/storageAccounts', if(parameters('azureStorageExists'), variables('azureStorageParts')[8], __bicep.checkedResourceName(parameters('azureStorageName'), 'azureStorageName'))))]"
             },
             "azureStorageResourceGroupName": {
               "type": "string",
@@ -2566,11 +2620,11 @@
             },
             "cosmosDBName": {
               "type": "string",
-              "value": "[if(parameters('cosmosDBExists'), variables('cosmosParts')[8], parameters('cosmosDBName'))]"
+              "value": "[if(parameters('cosmosDBExists'), variables('cosmosParts')[8], if(parameters('cosmosDBExists'), variables('cosmosParts')[8], __bicep.checkedResourceName(parameters('cosmosDBName'), 'cosmosDBName')))]"
             },
             "cosmosDBId": {
               "type": "string",
-              "value": "[if(parameters('cosmosDBExists'), extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', variables('cosmosParts')[2], variables('cosmosParts')[4]), 'Microsoft.DocumentDB/databaseAccounts', variables('cosmosParts')[8]), resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosDBName')))]"
+              "value": "[if(parameters('cosmosDBExists'), extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', variables('cosmosParts')[2], variables('cosmosParts')[4]), 'Microsoft.DocumentDB/databaseAccounts', variables('cosmosParts')[8]), resourceId('Microsoft.DocumentDB/databaseAccounts', if(parameters('cosmosDBExists'), variables('cosmosParts')[8], __bicep.checkedResourceName(parameters('cosmosDBName'), 'cosmosDBName'))))]"
             },
             "cosmosDBResourceGroupName": {
               "type": "string",
@@ -2654,13 +2708,27 @@
           "existingDnsZoneResourceIds": {
             "value": "[parameters('existingDnsZoneResourceIds')]"
           },
+          "dnsZoneLinkName": {
+            "value": "[parameters('dnsZoneLinkName')]"
+          },
           "dnsZoneLinkNames": {
             "value": "[parameters('dnsZoneLinkNames')]"
           },
           "dnsZoneNames": {
             "value": "[parameters('dnsZoneNames')]"
           },
-          "nameStem": "[if(equals(parameters('namingMode'), 'legacy'), createObject('value', ''), createObject('value', variables('stem')))]",
+          "aiAccountPrivateEndpointName": {
+            "value": "[__bicep.checkedResourceName(parameters('aiAccountPrivateEndpointName'), 'aiAccountPrivateEndpointName')]"
+          },
+          "aiSearchPrivateEndpointName": {
+            "value": "[__bicep.checkedResourceName(parameters('aiSearchPrivateEndpointName'), 'aiSearchPrivateEndpointName')]"
+          },
+          "storagePrivateEndpointName": {
+            "value": "[__bicep.checkedResourceName(parameters('storagePrivateEndpointName'), 'storagePrivateEndpointName')]"
+          },
+          "cosmosDBPrivateEndpointName": {
+            "value": "[__bicep.checkedResourceName(parameters('cosmosDBPrivateEndpointName'), 'cosmosDBPrivateEndpointName')]"
+          },
           "tags": {
             "value": "[variables('resourceTags')]"
           }
@@ -2672,7 +2740,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.44.1.10279",
-              "templateHash": "17508247962610408232"
+              "templateHash": "1818988135425697433"
             }
           },
           "parameters": {
@@ -2737,6 +2805,9 @@
               "type": "object",
               "defaultValue": {}
             },
+            "dnsZoneLinkName": {
+              "type": "string"
+            },
             "dnsZoneLinkNames": {
               "type": "object",
               "defaultValue": {}
@@ -2752,9 +2823,17 @@
               "type": "string",
               "defaultValue": "[resourceGroup().name]"
             },
-            "nameStem": {
-              "type": "string",
-              "defaultValue": ""
+            "aiAccountPrivateEndpointName": {
+              "type": "string"
+            },
+            "aiSearchPrivateEndpointName": {
+              "type": "string"
+            },
+            "storagePrivateEndpointName": {
+              "type": "string"
+            },
+            "cosmosDBPrivateEndpointName": {
+              "type": "string"
             },
             "tags": {
               "type": "object",
@@ -2775,7 +2854,7 @@
             {
               "type": "Microsoft.Network/privateEndpoints",
               "apiVersion": "2024-05-01",
-              "name": "[if(empty(parameters('nameStem')), format('{0}-private-endpoint', parameters('aiAccountName')), format('pe-aif-{0}', parameters('nameStem')))]",
+              "name": "[parameters('aiAccountPrivateEndpointName')]",
               "location": "[parameters('location')]",
               "tags": "[parameters('tags')]",
               "properties": {
@@ -2798,7 +2877,7 @@
             {
               "type": "Microsoft.Network/privateEndpoints",
               "apiVersion": "2024-05-01",
-              "name": "[if(empty(parameters('nameStem')), format('{0}-private-endpoint', parameters('aiSearchName')), format('pe-srch-{0}', parameters('nameStem')))]",
+              "name": "[parameters('aiSearchPrivateEndpointName')]",
               "location": "[parameters('location')]",
               "tags": "[parameters('tags')]",
               "properties": {
@@ -2821,7 +2900,7 @@
             {
               "type": "Microsoft.Network/privateEndpoints",
               "apiVersion": "2024-05-01",
-              "name": "[if(empty(parameters('nameStem')), format('{0}-private-endpoint', parameters('storageName')), format('pe-st-{0}', parameters('nameStem')))]",
+              "name": "[parameters('storagePrivateEndpointName')]",
               "location": "[parameters('location')]",
               "tags": "[parameters('tags')]",
               "properties": {
@@ -2844,7 +2923,7 @@
             {
               "type": "Microsoft.Network/privateEndpoints",
               "apiVersion": "2024-05-01",
-              "name": "[if(empty(parameters('nameStem')), format('{0}-private-endpoint', parameters('cosmosDBName')), format('pe-cosmos-{0}', parameters('nameStem')))]",
+              "name": "[parameters('cosmosDBPrivateEndpointName')]",
               "location": "[parameters('location')]",
               "tags": "[parameters('tags')]",
               "properties": {
@@ -2867,7 +2946,7 @@
             {
               "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
               "apiVersion": "2024-05-01",
-              "name": "[format('{0}/{1}', if(empty(parameters('nameStem')), format('{0}-private-endpoint', parameters('aiAccountName')), format('pe-aif-{0}', parameters('nameStem'))), format('{0}-dns-group', parameters('aiAccountName')))]",
+              "name": "[format('{0}/{1}', parameters('aiAccountPrivateEndpointName'), format('{0}-dns-group', parameters('aiAccountName')))]",
               "properties": {
                 "privateDnsZoneConfigs": [
                   {
@@ -2891,14 +2970,14 @@
                 ]
               },
               "dependsOn": [
-                "[resourceId('Microsoft.Network/privateEndpoints', if(empty(parameters('nameStem')), format('{0}-private-endpoint', parameters('aiAccountName')), format('pe-aif-{0}', parameters('nameStem'))))]",
+                "[resourceId('Microsoft.Network/privateEndpoints', parameters('aiAccountPrivateEndpointName'))]",
                 "[resourceId('Microsoft.Resources/deployments', format('dns-{0}', uniqueString(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', parameters('vnetSubscriptionId'), parameters('vnetResourceGroupName')), 'Microsoft.Network/virtualNetworks', parameters('vnetName')), parameters('aiAccountName'))))]"
               ]
             },
             {
               "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
               "apiVersion": "2024-05-01",
-              "name": "[format('{0}/{1}', if(empty(parameters('nameStem')), format('{0}-private-endpoint', parameters('aiSearchName')), format('pe-srch-{0}', parameters('nameStem'))), format('{0}-dns-group', parameters('aiSearchName')))]",
+              "name": "[format('{0}/{1}', parameters('aiSearchPrivateEndpointName'), format('{0}-dns-group', parameters('aiSearchName')))]",
               "properties": {
                 "privateDnsZoneConfigs": [
                   {
@@ -2910,14 +2989,14 @@
                 ]
               },
               "dependsOn": [
-                "[resourceId('Microsoft.Network/privateEndpoints', if(empty(parameters('nameStem')), format('{0}-private-endpoint', parameters('aiSearchName')), format('pe-srch-{0}', parameters('nameStem'))))]",
+                "[resourceId('Microsoft.Network/privateEndpoints', parameters('aiSearchPrivateEndpointName'))]",
                 "[resourceId('Microsoft.Resources/deployments', format('dns-{0}', uniqueString(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', parameters('vnetSubscriptionId'), parameters('vnetResourceGroupName')), 'Microsoft.Network/virtualNetworks', parameters('vnetName')), parameters('aiAccountName'))))]"
               ]
             },
             {
               "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
               "apiVersion": "2024-05-01",
-              "name": "[format('{0}/{1}', if(empty(parameters('nameStem')), format('{0}-private-endpoint', parameters('storageName')), format('pe-st-{0}', parameters('nameStem'))), format('{0}-dns-group', parameters('storageName')))]",
+              "name": "[format('{0}/{1}', parameters('storagePrivateEndpointName'), format('{0}-dns-group', parameters('storageName')))]",
               "properties": {
                 "privateDnsZoneConfigs": [
                   {
@@ -2930,13 +3009,13 @@
               },
               "dependsOn": [
                 "[resourceId('Microsoft.Resources/deployments', format('dns-{0}', uniqueString(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', parameters('vnetSubscriptionId'), parameters('vnetResourceGroupName')), 'Microsoft.Network/virtualNetworks', parameters('vnetName')), parameters('aiAccountName'))))]",
-                "[resourceId('Microsoft.Network/privateEndpoints', if(empty(parameters('nameStem')), format('{0}-private-endpoint', parameters('storageName')), format('pe-st-{0}', parameters('nameStem'))))]"
+                "[resourceId('Microsoft.Network/privateEndpoints', parameters('storagePrivateEndpointName'))]"
               ]
             },
             {
               "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
               "apiVersion": "2024-05-01",
-              "name": "[format('{0}/{1}', if(empty(parameters('nameStem')), format('{0}-private-endpoint', parameters('cosmosDBName')), format('pe-cosmos-{0}', parameters('nameStem'))), format('{0}-dns-group', parameters('cosmosDBName')))]",
+              "name": "[format('{0}/{1}', parameters('cosmosDBPrivateEndpointName'), format('{0}-dns-group', parameters('cosmosDBName')))]",
               "properties": {
                 "privateDnsZoneConfigs": [
                   {
@@ -2948,7 +3027,7 @@
                 ]
               },
               "dependsOn": [
-                "[resourceId('Microsoft.Network/privateEndpoints', if(empty(parameters('nameStem')), format('{0}-private-endpoint', parameters('cosmosDBName')), format('pe-cosmos-{0}', parameters('nameStem'))))]",
+                "[resourceId('Microsoft.Network/privateEndpoints', parameters('cosmosDBPrivateEndpointName'))]",
                 "[resourceId('Microsoft.Resources/deployments', format('dns-{0}', uniqueString(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', parameters('vnetSubscriptionId'), parameters('vnetResourceGroupName')), 'Microsoft.Network/virtualNetworks', parameters('vnetName')), parameters('aiAccountName'))))]"
               ]
             },
@@ -2980,6 +3059,9 @@
                   "existingDnsZones": {
                     "value": "[parameters('existingDnsZones')]"
                   },
+                  "dnsZoneLinkName": {
+                    "value": "[parameters('dnsZoneLinkName')]"
+                  },
                   "dnsZoneLinkNames": {
                     "value": "[parameters('dnsZoneLinkNames')]"
                   },
@@ -2995,7 +3077,7 @@
                     "_generator": {
                       "name": "bicep",
                       "version": "0.44.1.10279",
-                      "templateHash": "10305255761799413718"
+                      "templateHash": "510778958342503977"
                     }
                   },
                   "functions": [
@@ -3078,6 +3160,27 @@
                     {
                       "namespace": "__bicep",
                       "members": {
+                        "checkedResourceName": {
+                          "parameters": [
+                            {
+                              "type": "string",
+                              "name": "value"
+                            },
+                            {
+                              "type": "string",
+                              "name": "parameterName"
+                            }
+                          ],
+                          "output": {
+                            "type": "string",
+                            "value": "[if(and(not(empty(trim(parameters('value')))), equals(parameters('value'), trim(parameters('value')))), parameters('value'), fail(format('{0} requires an explicit resource name without surrounding whitespace.', parameters('parameterName'))))]"
+                          },
+                          "metadata": {
+                            "__bicep_imported_from!": {
+                              "sourceTemplate": "deployment-functions.bicep"
+                            }
+                          }
+                        },
                         "dnsZoneId": {
                           "parameters": [
                             {
@@ -3136,6 +3239,9 @@
                       "type": "object",
                       "defaultValue": {}
                     },
+                    "dnsZoneLinkName": {
+                      "type": "string"
+                    },
                     "dnsZoneLinkNames": {
                       "type": "object",
                       "defaultValue": {}
@@ -3181,7 +3287,7 @@
                             "value": "[parameters('vnetId')]"
                           },
                           "linkName": {
-                            "value": "[coalesce(tryGet(parameters('dnsZoneLinkNames'), parameters('zoneNames')[copyIndex()]), format('{0}-link', last(split(parameters('vnetId'), '/'))))]"
+                            "value": "[__bicep.checkedResourceName(coalesce(tryGet(parameters('dnsZoneLinkNames'), parameters('zoneNames')[copyIndex()]), parameters('dnsZoneLinkName')), format('dnsZoneLinkName ({0})', parameters('zoneNames')[copyIndex()]))]"
                           },
                           "tags": {
                             "value": "[parameters('tags')]"
@@ -3278,7 +3384,7 @@
     "aiProject": {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
-      "name": "[format('{0}-{1}-deployment', variables('resolvedProjectName'), variables('uniqueSuffix'))]",
+      "name": "[format('project-{0}-deployment', variables('uniqueSuffix'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -3553,7 +3659,7 @@
     "storageAccountRoleAssignment": {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
-      "name": "[format('storage-{0}-{1}-deployment', parameters('azureStorageName'), variables('uniqueSuffix'))]",
+      "name": "[format('storage-{0}-deployment', variables('uniqueSuffix'))]",
       "subscriptionId": "[variables('azureStorageSubscriptionId')]",
       "resourceGroup": "[variables('azureStorageResourceGroupName')]",
       "properties": {
@@ -3776,7 +3882,7 @@
             "value": "[reference('aiProject').outputs.aiSearchConnection.value]"
           },
           "projectCapHost": {
-            "value": "[parameters('projectCapHost')]"
+            "value": "[__bicep.checkedResourceName(parameters('projectCapHost'), 'projectCapHost')]"
           }
         },
         "template": {
@@ -3872,9 +3978,6 @@
           },
           "workspaceId": {
             "value": "[reference('formatProjectWorkspaceId').outputs.projectWorkspaceIdGuid.value]"
-          },
-          "useLegacyRoleAssignmentName": {
-            "value": "[equals(parameters('namingMode'), 'legacy')]"
           }
         },
         "template": {

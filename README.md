@@ -65,30 +65,44 @@ default route.
 
 ## Naming, environments and tags
 
-Normalized names use `<type>-<workload>-<env>-<regionCode>-<instance>`.
-Tokens are lowercased, trimmed and validated as alphanumeric. `workload` and
-`regionCode` are 1-6 characters, `instance` is two characters, and `env` is
-`dev`, `test` or `prod`. `regionCode` is an explicit short naming token;
-`location` is the actual Azure region.
+Choose resource names directly. There is no Naming Mode, Region Code or Instance
+field, and the templates do not add naming prefixes, suffixes or timestamps.
+Names are passed through unchanged; blank required names and surrounding
+whitespace are rejected. Azure still enforces each service's naming rules and
+global uniqueness where applicable. There is no automatic collision retry.
 
-Storage removes separators to meet Azure's lowercase alphanumeric naming rule,
-for example `staiprodswc01`. DNS zone FQDNs and required subnet names retain
-their service-defined forms. Endpoint types use `pe-aif`, `pe-srch`, `pe-st`
-and `pe-cosmos`. Names are deterministic, not automatically globally unique;
-choose an approved workload/instance or explicit resource names and retain
-them for every rerun. No automatic collision retry or timestamp rotation occurs.
+| Resources | Name inputs |
+|---|---|
+| New VNet and data services, either stage | `vnetName`, `aiSearchName`, `azureStorageName`, `cosmosDBName` |
+| Subnets, both stages | `agentSubnetName`, `peSubnetName` (editable defaults) |
+| Optional firewall route table, both stages | `routeTableName`, required when `firewallPrivateIp` is supplied |
+| DNS VNet links, both stages | `dnsZoneLinkName`, with optional per-zone `dnsZoneLinkNames` |
+| Foundry account and project, Stage 2 | `accountName`, `projectName` |
+| Model deployment and capability host, Stage 2 | `modelDeploymentName`, `projectCapHost` |
+| Private endpoints, Stage 2 | `aiAccountPrivateEndpointName`, `aiSearchPrivateEndpointName`, `storagePrivateEndpointName`, `cosmosDBPrivateEndpointName` |
+
+When an existing resource ID is supplied, its name is taken from that ID; leave
+the corresponding new-resource name blank. Storage names must contain 3-24
+lowercase letters or digits, without separators. `modelDeploymentName` is your
+chosen deployment name, while `modelName` identifies the actual catalog model.
+Required DNS zone FQDNs, SKU/model identifiers and service-managed names are not
+arbitrary naming inputs. Internal deployment identifiers and role-assignment
+GUIDs remain generated; connection/DNS-group configuration names follow the
+chosen service names.
 
 Stage 2's **Account Name** (`accountName`) is the name of the Azure AI Foundry
 resource, not your personal Azure account. **Project Name** (`projectName`) is
-the name of the project inside that resource. Both are optional: leave them
-blank for generated names, or enter exact names and retain them on every rerun.
+the name of the project inside that resource. Both are required. Retain all
+exact resource names, including subnet, endpoint, route-table and DNS-link names,
+on every rerun to avoid creating different resources.
 
 Use separate deployment RGs, parameter copies, VNet ranges and preferably
 subscriptions for dev/prod. The supplied dev and prod examples use distinct
 names and ranges; they are not a substitute for RBAC/policy separation.
 `tags` supplies additional policy tags (without personal/customer data).
-`workload`, `environment`, `region`, and `instance` tags are enforced consistently
-on managed taggable resources. Existing BYO resources are not retagged.
+`workload`, `environment`, and `region` tags are enforced consistently on managed
+taggable resources. These tags do not control resource names. Existing BYO
+resources are not retagged.
 
 ## Data security and sizing
 
@@ -134,8 +148,8 @@ groups to the selected zones.
 - Missing/empty mappings create zones; nonempty IDs reference them. ID type,
   subscription, zone FQDN and any legacy RG mapping must agree. Zones spread
   across multiple subscriptions are not supported by this interface.
-- VNet links with autoregistration disabled are managed for **both** modes.
-  Link names default to `<vnetName>-link`. For an already linked VNet, supply
+- VNet links with autoregistration disabled are managed for new and reused zones.
+  Supply `dnsZoneLinkName` for the name used across zones. For an already linked VNet, supply
   its **exact** link name in `dnsZoneLinkNames` to avoid creating a second link
   for the same zone/VNet pair.
 - Legacy `existingDnsZones` (FQDN -> RG **name**, not ID) remains accepted.
@@ -183,7 +197,8 @@ overrides environment, CIDRs and cost-related settings without relaxing private
 access. `main.prod.bicepparam` and `main.dev.bicepparam` inherit
 `main.bicepparam`, which demonstrates full BYO resource and DNS IDs using
 `<subscriptionId>`, `<resourceGroup>`, and neutral resource-name placeholders.
-They must be replaced before Azure validation/deployment.
+They must be replaced before Azure validation/deployment. The resource names in
+the examples are editable illustrations, not globally reserved names.
 
 Copy a selected example beside its source to `*.local.bicepparam`; these files
 are ignored. Verify with `git check-ignore` before adding environment values.
@@ -260,25 +275,23 @@ this repository. Deployment and shared-resource cleanup require explicit approva
   Stage 1 outputs (`agentSubnetName`, `peSubnetName`, `foundryParameters`) were
   removed to meet the exact contract; consumers must retain these settings in
   their parameter configuration rather than read the removed object.
-- New defaults use normalized environment-aware names. To preserve an existing
-  deployment, set `namingMode = 'legacy'` and retain original Stage 1
-  `resourcePrefix`/`nameSuffix`/explicit names and Stage 2
-  `aiServices`/`firstProjectName`/`deploymentTimestamp`. Alternatively pin
-  `accountName`, `projectName`, VNet/data names deliberately.
-  Changing the seed, RG, workload or instance can create new resources, not
-  rename the existing ones.
-  Use legacy mode for an in-place migration: explicit account/project names alone
-  do not preserve endpoint, capability-host, route-table or role assignment names.
+- Naming Mode, Region Code, Instance and the old prefix/suffix/timestamp inputs
+  have been removed. Remove `namingMode`, `regionCode`, `instance`,
+  `resourcePrefix`, `nameSuffix`, `aiServices`, `firstProjectName` and
+  `deploymentTimestamp` from older parameter files. Supply the exact deployed
+  resource names explicitly; names are no longer reconstructed from tokens.
+  If an instance tag is required by policy, supply it in `tags`.
 - Stage 2's `accountNameOverride` and `projectNameOverride` parameters are now
   `accountName` and `projectName`. Update these keys in existing private parameter
-  files; their values and blank-value naming behavior are unchanged.
+  files; blank values no longer generate names.
 - Existing DNS RG mappings remain supported. Links are now explicitly managed
   even for reused zones. Older Stage 2 links used service/suffix names; populate
   `dnsZoneLinkNames` with the exact deployed names before migration.
 - New Blob Data Owner assignment names include the project principal so isolated
   environments can use BYO storage without assignment-name collisions.
-  Legacy mode preserves the old assignment name; do not switch assignment
-  naming for existing deployments without a reviewed migration.
+  Deployments previously using legacy role-assignment IDs require a reviewed
+  migration; entering the same resource names alone does not preserve those
+  old assignment IDs. Review what-if before updating an existing environment.
 - Search auth/semantic mode, Storage key/bypass settings and Cosmos
   auth/backup/zone settings are configurable, retaining secure defaults.
   Cosmos TLS and backup policy are now explicit. The project capability host

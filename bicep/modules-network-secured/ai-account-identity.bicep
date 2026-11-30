@@ -1,5 +1,6 @@
 param accountName string
 param location string
+param modelDeploymentName string
 param modelName string
 param modelFormat string
 param modelVersion string
@@ -47,7 +48,7 @@ resource account 'Microsoft.CognitiveServices/accounts@2025-04-01-preview' = {
 #disable-next-line BCP081
 resource modelDeployment 'Microsoft.CognitiveServices/accounts/deployments@2025-04-01-preview' = {
   parent: account
-  name: modelName
+  name: modelDeploymentName
   sku: {
     capacity: modelCapacity
     name: modelSkuName

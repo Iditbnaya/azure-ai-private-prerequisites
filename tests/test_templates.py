@@ -44,13 +44,18 @@ def run_bicep(*args):
     )
 
 
+def template_resources(template):
+    resources = template["resources"]
+    return resources.values() if isinstance(resources, dict) else resources
+
+
 def nested_template(template, name):
     resources = template["resources"]
-    if isinstance(resources, list):
-        deployments = [r for r in resources if r["type"] == "Microsoft.Resources/deployments"]
-        deployment = deployments[0] if len(deployments) == 1 else next(r for r in deployments if r["name"] == name)
-    else:
+    if isinstance(resources, dict) and name in resources:
         deployment = resources[name]
+    else:
+        deployments = [r for r in template_resources(template) if r["type"] == "Microsoft.Resources/deployments"]
+        deployment = deployments[0] if len(deployments) == 1 else next(r for r in deployments if r["name"] == name)
     return deployment["properties"]["template"]
 
 
@@ -73,18 +78,19 @@ class TemplateTests(unittest.TestCase):
             path = Path(folder) / "case.bicepparam"
             path.write_text(
                 "using none\n"
-                "import { checkedNetwork, namingStem, dnsZoneId, checkedResourceId } "
+                "import { checkedNetwork, checkedResourceName, dnsZoneId, checkedResourceId } "
                 "from '../modules-network-secured/deployment-functions.bicep'\n"
                 f"param result = {expression}\n",
                 encoding="utf-8",
             )
             return run_bicep("build-params", path, "--stdout")
 
-    def snapshot(self, overrides="", example="prerequisites.prod.bicepparam"):
+    def snapshot(self, overrides="", example="prerequisites.prod.bicepparam", source="prerequisites.bicep", expected_error=None):
         with tempfile.TemporaryDirectory(prefix=".test-", dir=BICEP) as folder:
             path = Path(folder) / "case.bicepparam"
+            inheritance = f"extends '../{example}'\n" if example else ""
             path.write_text(
-                f"using '../prerequisites.bicep'\nextends '../{example}'\n{overrides}\n",
+                f"using '../{source}'\n{inheritance}{overrides}\n",
                 encoding="utf-8",
             )
             result = run_bicep(
@@ -95,8 +101,18 @@ class TemplateTests(unittest.TestCase):
                 "--location", "swedencentral",
                 "--deployment-name", "offline-check",
             )
+            snapshot_path = path.with_suffix(".snapshot.json")
+            if expected_error:
+                evidence = result.stderr
+                if snapshot_path.is_file():
+                    evidence += snapshot_path.read_text(encoding="utf-8")
+                    self.assertTrue(result.returncode or json.loads(snapshot_path.read_text(encoding="utf-8"))["diagnostics"])
+                else:
+                    self.assertNotEqual(result.returncode, 0, evidence)
+                self.assertIn(expected_error, evidence)
+                return
             self.assertEqual(result.returncode, 0, result.stderr)
-            snapshot = json.loads(path.with_suffix(".snapshot.json").read_text(encoding="utf-8"))
+            snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
             self.assertEqual(snapshot["diagnostics"], [])
             return snapshot
 
@@ -135,12 +151,14 @@ class TemplateTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0, result.stdout)
                 self.assertIn("DNS zone ID must match", result.stderr)
 
-    def test_normalized_names_and_invalid_ids(self):
-        result = self.evaluate("namingStem(' AI ', 'prod', 'SWC', '01')")
+    def test_explicit_names_and_invalid_ids(self):
+        result = self.evaluate("checkedResourceName('My-Custom_VNet.01', 'vnetName')")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(parameter_value(result), "ai-prod-swc-01")
+        self.assertEqual(parameter_value(result), "My-Custom_VNet.01")
         for expression in (
-            "namingStem('bad-name', 'prod', 'swc', '01')",
+            "checkedResourceName('', 'accountName')",
+            "checkedResourceName('   ', 'projectName')",
+            "checkedResourceName(' name ', 'vnetName')",
             "checkedResourceId('not-an-arm-id', 'Microsoft.Network/virtualNetworks')",
         ):
             with self.subTest(expression=expression):
@@ -195,6 +213,9 @@ class TemplateTests(unittest.TestCase):
         self.assertGreater(len(regions), 1)
         template = self.templates["main"]
         self.assertEqual(template["parameters"]["location"]["allowedValues"], regions)
+        for stage in self.templates.values():
+            for removed in ("namingMode", "regionCode", "instance"):
+                self.assertNotIn(removed, stage["parameters"])
         for field, module, resolved in (
             ("accountName", "aiAccount", "resolvedAccountName"),
             ("projectName", "aiProject", "resolvedProjectName"),
@@ -202,15 +223,35 @@ class TemplateTests(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertNotIn(f"{field}Override", template["parameters"])
                 parameter = template["parameters"][field]
-                self.assertEqual(parameter["defaultValue"], "")
-                self.assertIn("Leave blank", parameter["metadata"]["description"])
+                self.assertNotIn("defaultValue", parameter)
+                self.assertIn("Exact name", parameter["metadata"]["description"])
                 self.assertIn(f"parameters('{field}')", template["variables"][resolved])
                 deployment = template["resources"][module]
                 self.assertEqual(
                     deployment["properties"]["parameters"][field]["value"],
                     f"[variables('{resolved}')]",
                 )
-                self.assertIn(f"variables('{resolved}')", deployment["name"])
+
+        endpoints = nested_template(template, "privateEndpointAndDNS")
+        endpoint_names = {
+            r["name"] for r in template_resources(endpoints) if r["type"] == "Microsoft.Network/privateEndpoints"
+        }
+        for parameter in (
+            "aiAccountPrivateEndpointName",
+            "aiSearchPrivateEndpointName",
+            "storagePrivateEndpointName",
+            "cosmosDBPrivateEndpointName",
+        ):
+            self.assertNotIn("defaultValue", template["parameters"][parameter])
+            self.assertIn(
+                f"parameters('{parameter}')",
+                template["resources"]["privateEndpointAndDNS"]["properties"]["parameters"][parameter]["value"],
+            )
+            self.assertIn(f"[parameters('{parameter}')]", endpoint_names)
+        account = nested_template(template, "aiAccount")
+        model = next(r for r in template_resources(account) if r["type"] == "Microsoft.CognitiveServices/accounts/deployments")
+        self.assertIn("parameters('modelDeploymentName')", model["name"])
+        self.assertEqual(model["properties"]["model"]["name"], "[parameters('modelName')]")
 
     def test_resolved_handoff_and_reused_dns_scope(self):
         zone = "privatelink.search.windows.net"
@@ -218,6 +259,15 @@ class TemplateTests(unittest.TestCase):
         dns_rg = "rg-dns-offline"
         zone_id = f"/subscriptions/{dns_subscription}/resourceGroups/{dns_rg}/providers/Microsoft.Network/privateDnsZones/{zone}"
         snapshot = self.snapshot(
+            "param vnetName = 'Custom-VNet.01'\n"
+            "param agentSubnetName = 'Custom-Agents'\n"
+            "param peSubnetName = 'Custom-Endpoints'\n"
+            "param aiSearchName = 'custom-search-name'\n"
+            "param azureStorageName = 'customstorage123'\n"
+            "param cosmosDBName = 'custom-cosmos-name'\n"
+            "param routeTableName = 'Custom-Route-Table'\n"
+            "param firewallPrivateIp = '10.99.0.4'\n"
+            "param dnsZoneLinkName = 'Custom-Link'\n"
             f"param dnsZonesSubscriptionId = '{dns_subscription}'\n"
             f"param dnsZoneResourceGroupName = '{dns_rg}'\n"
             f"param existingDnsZoneResourceIds = {{ '{zone}': '{zone_id}' }}\n"
@@ -235,16 +285,27 @@ class TemplateTests(unittest.TestCase):
         self.assertEqual(set(outputs), OUTPUTS)
         self.assertEqual(outputs["dnsZonesSubscriptionId"], dns_subscription)
         self.assertEqual(outputs["vnetAddressPrefix"], "10.77.0.0/23")
-        for key, resource_type in (
-            ("existingVnetResourceId", "Microsoft.Network/virtualNetworks"),
-            ("aiSearchResourceId", "Microsoft.Search/searchServices"),
-            ("azureStorageAccountResourceId", "Microsoft.Storage/storageAccounts"),
-            ("azureCosmosDBAccountResourceId", "Microsoft.DocumentDB/databaseAccounts"),
+        for key, resource_type, name in (
+            ("existingVnetResourceId", "Microsoft.Network/virtualNetworks", "Custom-VNet.01"),
+            ("aiSearchResourceId", "Microsoft.Search/searchServices", "custom-search-name"),
+            ("azureStorageAccountResourceId", "Microsoft.Storage/storageAccounts", "customstorage123"),
+            ("azureCosmosDBAccountResourceId", "Microsoft.DocumentDB/databaseAccounts", "custom-cosmos-name"),
         ):
-            self.assertTrue(outputs[key].startswith(f"/subscriptions/{UUID(int=0)}/resourceGroups/rg-offline/"))
-            self.assertIn(f"/providers/{resource_type}/", outputs[key])
-            self.assertFalse(outputs[key].startswith("["))
+            self.assertEqual(
+                outputs[key],
+                f"/subscriptions/{UUID(int=0)}/resourceGroups/rg-offline/providers/{resource_type}/{name}",
+            )
         resources = snapshot["predictedResources"]
+        vnet = next(r for r in resources if r["type"] == "Microsoft.Network/virtualNetworks")
+        self.assertEqual([s["name"] for s in vnet["properties"]["subnets"]], ["Custom-Agents", "Custom-Endpoints"])
+        route = next(r for r in resources if r["type"] == "Microsoft.Network/routeTables")
+        self.assertTrue(route["id"].endswith("/Custom-Route-Table"))
+        self.assertEqual(vnet["properties"]["subnets"][0]["properties"]["routeTable"]["id"], route["id"])
+        links = [r for r in resources if r["type"] == "Microsoft.Network/privateDnsZones/virtualNetworkLinks"]
+        self.assertEqual(len(links), 3)
+        # Offline snapshots cannot resolve environment().suffixes.storage for the Blob zone.
+        cosmos_link = next(r for r in links if r["name"] == "privatelink.documents.azure.com/Custom-Link")
+        self.assertEqual(cosmos_link["properties"]["virtualNetwork"]["id"], outputs["existingVnetResourceId"])
         self.assertFalse(any(r["id"] == zone_id for r in resources))
         link = next(r for r in resources if r["id"] == f"{zone_id}/virtualNetworkLinks/existing-link")
         self.assertEqual(link["properties"]["virtualNetwork"]["id"], outputs["existingVnetResourceId"])
@@ -269,6 +330,34 @@ class TemplateTests(unittest.TestCase):
         for name, artifact in (("prerequisites", "prerequisites.json"), ("main", "azuredeploy.json")):
             with self.subTest(stage=name):
                 self.assertEqual(self.templates[name], json.loads((BICEP / artifact).read_text(encoding="utf-8")))
+
+    def test_missing_new_resource_name_fails(self):
+        self.snapshot("param aiSearchName = ''", expected_error="aiSearchName requires an explicit resource name")
+
+    def test_reused_data_resources_need_no_new_names(self):
+        scope = f"/subscriptions/{UUID(int=1)}/resourceGroups/rg-existing/providers"
+        ids = {
+            "aiSearchID": f"{scope}/Microsoft.Search/searchServices/existing-search",
+            "azureStorageId": f"{scope}/Microsoft.Storage/storageAccounts/existingstorage",
+            "cosmosDBId": f"{scope}/Microsoft.DocumentDB/databaseAccounts/existing-cosmos",
+        }
+        snapshot = self.snapshot(
+            "param location = 'swedencentral'\n"
+            "param aiSearchName = ''\n"
+            "param azureStorageName = ''\n"
+            "param cosmosDBName = ''\n"
+            "param aiSearchExists = true\n"
+            "param azureStorageExists = true\n"
+            "param cosmosDBExists = true\n"
+            f"param aiSearchResourceId = '{ids['aiSearchID']}'\n"
+            f"param azureStorageAccountResourceId = '{ids['azureStorageId']}'\n"
+            f"param cosmosDBResourceId = '{ids['cosmosDBId']}'",
+            example=None,
+            source="modules-network-secured/standard-dependent-resources.bicep",
+        )
+        self.assertEqual(snapshot["predictedResources"], [])
+        for output, resource_id in ids.items():
+            self.assertEqual(snapshot["outputs"][output], resource_id)
 
 
 if __name__ == "__main__":
