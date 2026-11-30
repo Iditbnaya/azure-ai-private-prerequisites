@@ -1,22 +1,11 @@
-/*
-Virtual Network Module (MODIFIED: UDR + Private Subnet)
------------------------------------------------------------
-This module deploys the core network infrastructure with DENY-ALL security controls:
-
-MODIFICATIONS from Microsoft original:
-  1. Creates a Route Table (UDR) that forces 0.0.0.0/0 → firewall
-  2. Attaches the UDR to the agent subnet
-  3. Sets defaultOutboundAccess: false on both subnets (private subnets)
-
-This is used to test whether Container Apps delegation can be forced through
-a firewall, or whether the platform bypasses customer UDR entirely.
-*/
+import { checkedNetwork } from 'deployment-functions.bicep'
 
 @description('Azure region for the deployment')
 param location string
+param tags object = {}
 
 @description('The name of the virtual network')
-param vnetName string = 'agents-vnet-test'
+param vnetName string
 
 @description('The name of Agents Subnet')
 param agentSubnetName string = 'agent-subnet'
@@ -25,28 +14,27 @@ param agentSubnetName string = 'agent-subnet'
 param peSubnetName string = 'pe-subnet'
 
 @description('Address space for the VNet')
-param vnetAddressPrefix string = ''
+param vnetAddressPrefix string
 
 @description('Address prefix for the agent subnet')
-param agentSubnetPrefix string = ''
+param agentSubnetPrefix string
 
 @description('Address prefix for the private endpoint subnet')
-param peSubnetPrefix string = ''
+param peSubnetPrefix string
 
 // ===== NEW: Firewall / UDR parameters =====
 @description('Private IP of the Azure Firewall to route all traffic through. Leave empty to skip UDR creation.')
 param firewallPrivateIp string = ''
+param routeTableName string = ''
 
 // Defaults
-var defaultVnetAddressPrefix = '192.168.0.0/16'
-var vnetAddress = empty(vnetAddressPrefix) ? defaultVnetAddressPrefix : vnetAddressPrefix
-var agentSubnet = empty(agentSubnetPrefix) ? cidrSubnet(vnetAddress, 24, 0) : agentSubnetPrefix
-var peSubnet = empty(peSubnetPrefix) ? cidrSubnet(vnetAddress, 24, 1) : peSubnetPrefix
+var network = checkedNetwork(vnetAddressPrefix, agentSubnetPrefix, peSubnetPrefix)
 
 // ===== NEW: Route Table forcing all traffic to firewall =====
 resource routeTable 'Microsoft.Network/routeTables@2024-05-01' = if (!empty(firewallPrivateIp)) {
-  name: '${vnetName}-agent-udr'
+  name: empty(routeTableName) ? '${vnetName}-agent-udr' : routeTableName
   location: location
+  tags: tags
   properties: {
     disableBgpRoutePropagation: false
     routes: [
@@ -65,24 +53,25 @@ resource routeTable 'Microsoft.Network/routeTables@2024-05-01' = if (!empty(fire
 resource virtualNetwork 'Microsoft.Network/virtualNetworks@2024-05-01' = {
   name: vnetName
   location: location
+  tags: tags
   properties: {
     addressSpace: {
       addressPrefixes: [
-        vnetAddress
+        network.vnet
       ]
     }
     subnets: [
       {
         name: agentSubnetName
         properties: {
-          addressPrefix: agentSubnet
+          addressPrefix: network.agent
           // MODIFIED: disable default outbound access (private subnet)
           defaultOutboundAccess: false
           // MODIFIED: attach UDR to force traffic through firewall
           routeTable: !empty(firewallPrivateIp) ? { id: routeTable.id } : null
           delegations: [
             {
-              name: 'Microsoft.app/environments'
+              name: 'Microsoft.App/environments'
               properties: {
                 serviceName: 'Microsoft.App/environments'
               }
@@ -93,9 +82,10 @@ resource virtualNetwork 'Microsoft.Network/virtualNetworks@2024-05-01' = {
       {
         name: peSubnetName
         properties: {
-          addressPrefix: peSubnet
+          addressPrefix: network.pe
           // MODIFIED: disable default outbound access (private subnet)
           defaultOutboundAccess: false
+          privateEndpointNetworkPolicies: 'Disabled'
         }
       }
     ]
@@ -111,3 +101,6 @@ output virtualNetworkName string = virtualNetwork.name
 output virtualNetworkId string = virtualNetwork.id
 output virtualNetworkResourceGroup string = resourceGroup().name
 output virtualNetworkSubscriptionId string = subscription().subscriptionId
+output vnetAddressPrefix string = network.vnet
+output agentSubnetPrefix string = network.agent
+output peSubnetPrefix string = network.pe

@@ -31,3 +31,5 @@ obj/
 .pytest_cache/
 .azure/
 source-arm-templates/
+*.local.bicepparam
+*.local.parameters.json

@@ -1,51 +1,39 @@
 using './main.bicep'
 
-param location = 'eastus'
-param aiServices = 'foundry'
+// Populate all eight Stage 1 handoff values in an ignored private copy.
+param location = 'swedencentral'
+param workload = 'ai'
+param env = 'prod'
+param regionCode = 'swc'
+param instance = '01'
+param namingMode = 'normalized'
+param tags = { managedBy: 'bicep' }
+param existingVnetResourceId = '/subscriptions/<subscriptionId>/resourceGroups/<resourceGroup>/providers/Microsoft.Network/virtualNetworks/<vnetName>'
+param vnetAddressPrefix = '10.77.0.0/23'
+param agentSubnetName = 'agent-subnet'
+param peSubnetName = 'pe-subnet'
+param agentSubnetPrefix = '10.77.0.0/24'
+param peSubnetPrefix = '10.77.1.0/26'
+param aiSearchResourceId = '/subscriptions/<subscriptionId>/resourceGroups/<resourceGroup>/providers/Microsoft.Search/searchServices/<searchName>'
+param azureStorageAccountResourceId = '/subscriptions/<subscriptionId>/resourceGroups/<resourceGroup>/providers/Microsoft.Storage/storageAccounts/<storageName>'
+param azureCosmosDBAccountResourceId = '/subscriptions/<subscriptionId>/resourceGroups/<resourceGroup>/providers/Microsoft.DocumentDB/databaseAccounts/<cosmosName>'
+param dnsZonesSubscriptionId = '<subscriptionId>'
+param existingDnsZoneResourceIds = {
+  'privatelink.search.windows.net': '/subscriptions/<subscriptionId>/resourceGroups/<dnsResourceGroup>/providers/Microsoft.Network/privateDnsZones/privatelink.search.windows.net'
+  'privatelink.blob.core.windows.net': '/subscriptions/<subscriptionId>/resourceGroups/<dnsResourceGroup>/providers/Microsoft.Network/privateDnsZones/privatelink.blob.core.windows.net'
+  'privatelink.documents.azure.com': '/subscriptions/<subscriptionId>/resourceGroups/<dnsResourceGroup>/providers/Microsoft.Network/privateDnsZones/privatelink.documents.azure.com'
+}
 param modelName = 'gpt-4.1'
 param modelFormat = 'OpenAI'
 param modelVersion = '2025-04-14'
 param modelSkuName = 'GlobalStandard'
 param modelCapacity = 30
-param firstProjectName = 'project'
-param projectDescription = 'A project for the AI Foundry account with network secured deployed Agent'
-param displayName = 'project'
-param peSubnetName = 'pe-subnet'
-
-// ===== UDR + Private Subnet =====
-// Set this to your Azure Firewall private IP to force all agent subnet traffic through the firewall.
-// Leave empty ('') to deploy without UDR (original Microsoft behavior).
 param firewallPrivateIp = ''
-
-// Resource IDs for existing resources
-// If you provide these, the deployment will use the existing resources instead of creating new ones
-param existingVnetResourceId = ''
-param vnetName = 'agent-vnet-test'
-param agentSubnetName = 'agent-subnet'
-param aiSearchResourceId = ''
-param azureStorageAccountResourceId = ''
-param azureCosmosDBAccountResourceId = ''
-
-// DNS zone configuration
-param dnsZonesSubscriptionId = ''
-param existingDnsZones = {
-  'privatelink.services.ai.azure.com': ''
-  'privatelink.openai.azure.com': ''
-  'privatelink.cognitiveservices.azure.com': ''
-  'privatelink.search.windows.net': ''
-  'privatelink.blob.core.windows.net': ''
-  'privatelink.documents.azure.com': ''
-}
-param dnsZoneNames = [
-  'privatelink.services.ai.azure.com'
-  'privatelink.openai.azure.com'
-  'privatelink.cognitiveservices.azure.com'
-  'privatelink.search.windows.net'
-  'privatelink.blob.core.windows.net'
-  'privatelink.documents.azure.com'
-]
-
-// Network configuration
-param vnetAddressPrefix = ''
-param agentSubnetPrefix = ''
-param peSubnetPrefix = ''
+param searchDisableLocalAuth = true
+param searchSemanticSearch = 'disabled'
+param storageAllowSharedKeyAccess = false
+param storageNetworkAclBypass = 'None'
+param cosmosDisableLocalAuth = true
+param cosmosBackupIntervalInMinutes = 240
+param cosmosBackupRetentionInHours = 24
+param cosmosBackupStorageRedundancy = 'Geo'

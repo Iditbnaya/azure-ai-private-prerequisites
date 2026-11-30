@@ -3,6 +3,7 @@ param location string
 param projectName string
 param projectDescription string
 param displayName string
+param tags object = {}
 
 param aiSearchName string
 param aiSearchServiceResourceGroupName string
@@ -38,6 +39,7 @@ resource project 'Microsoft.CognitiveServices/accounts/projects@2025-04-01-previ
   parent: account
   name: projectName
   location: location
+  tags: tags
   identity: {
     type: 'SystemAssigned'
   }

@@ -6,6 +6,7 @@ param aiProjectPrincipalId string
 
 @description('Workspace Id of the AI Project')
 param workspaceId string
+param useLegacyRoleAssignmentName bool = false
 
 // Reference existing storage account
 resource storage 'Microsoft.Storage/storageAccounts@2022-05-01' existing = {
@@ -24,7 +25,9 @@ var conditionStr = '((!(ActionMatches{\'Microsoft.Storage/storageAccounts/blobSe
 // Assign Storage Blob Data Owner role
 resource storageBlobDataOwnerAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   scope: storage
-  name: guid(storageBlobDataOwner.id, storage.id)
+  name: useLegacyRoleAssignmentName
+    ? guid(storageBlobDataOwner.id, storage.id)
+    : guid(aiProjectPrincipalId, storageBlobDataOwner.id, storage.id)
   properties: {
     principalId: aiProjectPrincipalId
     roleDefinitionId: storageBlobDataOwner.id

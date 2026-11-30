@@ -6,12 +6,14 @@ param modelVersion string
 param modelSkuName string
 param modelCapacity int
 param agentSubnetId string
+param tags object = {}
 param networkInjection string = 'true'
 
 #disable-next-line BCP036
 resource account 'Microsoft.CognitiveServices/accounts@2025-04-01-preview' = {
   name: accountName
   location: location
+  tags: tags
   sku: {
     name: 'S0'
   }
@@ -29,13 +31,15 @@ resource account 'Microsoft.CognitiveServices/accounts@2025-04-01-preview' = {
       bypass: 'AzureServices'
     }
     publicNetworkAccess: 'Disabled'
-    networkInjections: ((networkInjection == 'true') ? [
-      {
-        scenario: 'agent'
-        subnetArmId: agentSubnetId
-        useMicrosoftManagedNetwork: false
-      }
-    ] : null)
+    networkInjections: ((networkInjection == 'true')
+      ? [
+          {
+            scenario: 'agent'
+            subnetArmId: agentSubnetId
+            useMicrosoftManagedNetwork: false
+          }
+        ]
+      : null)
     disableLocalAuth: true
   }
 }

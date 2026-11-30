@@ -1,103 +1,147 @@
-# Private Azure AI Foundry — Two-Stage Deployment
+# Private Azure AI Foundry - Two-Stage Deployment
 
-This package brings prerequisites and the adapted **Microsoft Foundry Template 15**
-together in the [public deployment repository](https://github.com/Iditbnaya/azure-ai-private-prerequisites).
-The portal buttons below load that repository's published `main` branch. Verify
-the published revision and compiled templates before using them; editing a local
-checkout does not update the hosted files.
+An anonymized, private-by-default Bicep baseline adapted from
+[Microsoft Foundry Template 15](https://github.com/microsoft-foundry/foundry-samples/tree/main/infrastructure/infrastructure-setup-bicep/15-private-network-standard-agent-setup).
+This is infrastructure preparation, not production certification or evidence of
+deployment into your environment. Regional availability, model quota, Azure
+Policy, runtime connectivity, backup recovery and workload sizing require
+environment-specific acceptance.
 
-| Stage | Source and portal artifacts | Scope |
+| Stage | Bicep source / generated portal artifact | Responsibility |
 |---|---|---|
-| **1: prerequisites** | `bicep/prerequisites.bicep`, `bicep/prerequisites.bicepparam`, `bicep/prerequisites.json` | VNet, BYO Search/Storage/Cosmos DB and linked private DNS. **No agent/PE subnets, private endpoints or Foundry.** |
-| **2: Template 15** | `bicep/main.bicep`, `bicep/main.bicepparam`, `bicep/azuredeploy.json` | Creates agent/PE subnets, private endpoints, Foundry account/project/model/capability hosts, connections and roles, reusing Stage 1 resources. |
+| 1 | `bicep/prerequisites.bicep` / `bicep/prerequisites.json` | VNet with agent/PE subnets, new or BYO Search/Storage/Cosmos, private DNS zones and VNet links |
+| 2 | `bicep/main.bicep` / `bicep/azuredeploy.json` | Reuses Stage 1 resources/subnets/zones; creates Foundry account/project/model, private endpoints, AAD connections, capability host and roles |
 
-Deploy in order, with a reviewed output-to-input handoff. This is a
-production-oriented baseline, **not production certification, HA/DR guarantees
-or evidence of deployment into your environment**. Preparing/publishing this
-package does not perform an Azure deployment.
+[Deploy Stage 1](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2FIditbnaya%2Fazure-ai-private-prerequisites%2Fmain%2Fbicep%2Fprerequisites.json)
+|
+[Deploy Stage 2](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2FIditbnaya%2Fazure-ai-private-prerequisites%2Fmain%2Fbicep%2Fazuredeploy.json)
 
-## Stage 1 — Prerequisites
+Portal links execute the public repository's published `main` revision, not a
+local edit. Regenerate and review both JSON artifacts before publication.
+Stage 1 data services remain inaccessible until Stage 2 creates their private
+endpoints. Neither stage creates a client VM, VPN/ExpressRoute, peering,
+firewall, NAT, enterprise DNS forwarding, diagnostics platform or complete
+monitoring/SRE solution.
 
-[![Deploy Stage 1 prerequisites to Azure](https://raw.githubusercontent.com/Azure/azure-quickstart-templates/master/1-CONTRIBUTION-GUIDE/images/deploytoazure.svg?sanitize=true)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2FIditbnaya%2Fazure-ai-private-prerequisites%2Fmain%2Fbicep%2Fprerequisites.json)
+## Network and scope
 
-Deploy the VNet and BYO data services needed before a private Foundry deployment.
-**This template does not create agent/PE subnets or private endpoints: the later
-Foundry template creates them. It does not deploy Foundry itself.**
-No subscription IDs, customer resource IDs or credentials are embedded.
+Both entry points target an existing resource group. New data services, Foundry
+resources and private endpoints are created in the deployment RG. An
+`existingVnetResourceId` selects the exact VNet subscription/RG; subnet modules
+and an optional agent UDR run in that scope. BYO data-service IDs select the
+scopes for connections and role assignments without modifying the data services.
+Supplying an ID does not prove security configuration or service compatibility.
 
-## What it deploys
+New VNets explicitly contain:
 
-| Resource | Configuration |
+| Subnet | Default prefix | Configuration |
+|---|---|---|
+| `agent-subnet` | `10.77.0.0/24` | Delegated to `Microsoft.App/environments`; default outbound disabled |
+| `pe-subnet` | `10.77.1.0/26` | Private endpoint policies disabled; default outbound disabled |
+
+The default VNet is `10.77.0.0/23`. Canonical IPv4 CIDRs are required. Shared
+Bicep functions reject subnet overlap, prefixes outside the supplied VNet,
+agent subnets smaller than /27, and PE subnets smaller than /29. Azure further
+validates service-specific sizing and VNet properties. Existing-VNet mode
+checks the actual region/address space, rejects exact-name subnet CIDR changes
+and overlap with other IPv4 subnets, and preserves allowed writable subnet
+properties such as NSGs, NAT and existing routes. Managed subnet inputs remain
+single-prefix IPv4; exact subnet names must match, not only CIDRs.
+
+After the initial creation, use `existingVnetResourceId` for **both** stages on
+reruns. Do not redeclare a populated VNet as new: doing so can overwrite
+independently managed subnet properties. Legacy Stage 1 `useExistingVnet = true`
+is still supported for same-RG reuse by `vnetName`.
+
+A nonempty `firewallPrivateIp` routes `0.0.0.0/0` on the agent subnet to an
+**existing, reachable** firewall. Empty means no new UDR, not automatic internet
+access; in reuse mode it preserves an existing route table. Approve an egress
+design, DNS, return routing and allow rules for runtime/authentication/tool
+dependencies. Private endpoint and service-managed flows do not all traverse a
+default route.
+
+## Naming, environments and tags
+
+Normalized names use `<type>-<workload>-<env>-<regionCode>-<instance>`.
+Tokens are lowercased, trimmed and validated as alphanumeric. `workload` and
+`regionCode` are 1-6 characters, `instance` is two characters, and `env` is
+`dev`, `test` or `prod`. `regionCode` is an explicit short naming token;
+`location` is the actual Azure region.
+
+Storage removes separators to meet Azure's lowercase alphanumeric naming rule,
+for example `staiprodswc01`. DNS zone FQDNs and required subnet names retain
+their service-defined forms. Endpoint types use `pe-aif`, `pe-srch`, `pe-st`
+and `pe-cosmos`. Names are deterministic, not automatically globally unique;
+choose an approved workload/instance or explicit name overrides and retain
+them for every rerun. No automatic collision retry or timestamp rotation occurs.
+
+Use separate deployment RGs, parameter copies, VNet ranges and preferably
+subscriptions for dev/prod. The supplied dev and prod examples use distinct
+names and ranges; they are not a substitute for RBAC/policy separation.
+`tags` supplies additional policy tags (without personal/customer data).
+`workload`, `environment`, `region`, and `instance` tags are enforced consistently
+on managed taggable resources. Existing BYO resources are not retagged.
+
+## Data security and sizing
+
+Public network access remains disabled for all newly created services. Storage
+also disables public blobs and requires HTTPS/TLS 1.2; Cosmos explicitly
+requires `Tls12`, Session consistency and Periodic backups. Foundry account local
+authentication remains disabled and project connections use AAD.
+
+| Parameters | Baseline |
 |---|---|
-| VNet | `10.77.0.0/23` by default, with no subnets; optionally reuse an existing VNet without modification |
-| Azure AI Search | Standard, three replicas and one partition by default, managed identity; sizing configurable |
-| Storage | StorageV2, Standard_ZRS by default (configurable), HTTPS/TLS1.2 only, no public blobs |
-| Cosmos DB | NoSQL account, Session consistency, one region; zone redundancy opt-in where supported |
-| Private DNS | Three zones with VNet links and autoregistration disabled |
+| `searchSkuName`, `searchReplicaCount`, `searchPartitionCount` | `standard`, 3, 1 |
+| `searchDisableLocalAuth`, `searchSemanticSearch` | `true`, `disabled`; semantic choices: `disabled`, `free`, `standard` |
+| `storageSkuName`, `storageAllowSharedKeyAccess`, `storageNetworkAclBypass` | `Standard_ZRS`, `false`, `None` |
+| `cosmosZoneRedundant`, `cosmosDisableLocalAuth` | `false`, `true` |
+| `cosmosBackupIntervalInMinutes`, `cosmosBackupRetentionInHours`, `cosmosBackupStorageRedundancy` | 240, 24, `Geo` |
 
-Private DNS zones: `privatelink.search.windows.net`,
-`privatelink.blob.core.windows.net`, `privatelink.documents.azure.com`.
-Public network access and local/key authentication are disabled on all data
-services. No secrets are generated or printed.
+Explicit key-auth or trusted-service exceptions are configurable for policy
+alignment, not recommended defaults; require separate security approval.
+Semantic ranker, redundancy and SKU support must be checked in the selected
+region. The pinned Search API accepts partitions 1/2/3/4/6/12; basic is limited
+to one partition and up to three replicas. Cosmos retention must cover at least
+two backup intervals. Zone backup/availability redundancy is opt-in and must be
+supported. Cosmos remains single-region; Storage ZRS is not cross-region DR.
+Three Search replicas cost more than the one-replica dev example and do not
+alone certify SLA conditions.
 
-The data services intentionally remain inaccessible until the later Foundry
-deployment creates the PE subnet, private endpoints and DNS zone groups.
-This template does not create subnet resources, private endpoints, Foundry
-accounts/projects/models, databases/containers, indexes, a firewall, route table,
-NAT gateway, peering, client VM or RBAC assignments. Search Standard and Storage
-incur Azure charges; the three-replica Search default costs more than a one-replica
-demo. These settings are a deployment baseline, not production certification or
-HA/DR sizing for a particular workload. See [production acceptance](#production-acceptance).
+## Private DNS
 
-## Before deploying
+Both stages use shared zone/link modules. Stage 1 always handles
+`privatelink.search.windows.net`, `privatelink.blob.<storageSuffix>` (derived
+from `environment().suffixes.storage`) and `privatelink.documents.azure.com`.
+Set `includeAiDnsZones = true` to prepare the Foundry zones in Stage 1.
+Stage 2 always handles these three data zones plus
+`privatelink.services.ai.azure.com`, `privatelink.openai.azure.com` and
+`privatelink.cognitiveservices.azure.com`, attaching private endpoint DNS zone
+groups to the selected zones.
 
-1. Select an explicit subscription, RG and location. Use an approved existing RG
-   and scoped Contributor/custom deployment permissions; shared network/DNS
-   resources may require additional scoped roles. This stage creates no RBAC
-   assignments. Data-plane Entra roles must be assigned separately.
-2. Register `Microsoft.Network`, `Microsoft.Storage`, `Microsoft.Search` and
-   `Microsoft.DocumentDB` if needed. Before Stage 2, also register
-   `Microsoft.App`, `Microsoft.CognitiveServices`, `Microsoft.ManagedIdentity`
-   and `Microsoft.Resources`; confirm `Microsoft.ContainerService` requirements
-   for the selected agent service. Provider registration is a subscription-level prerequisite;
-   this template creates only resource-group resources.
-3. Set `location` explicitly to a region supported by every selected resource/SKU.
-   Sweden Central in the example parameter file is an example, not a region lock
-   or evidence of tenant-specific availability. Confirm policy and quota.
-4. For a new VNet, leave `useExistingVnet = false`. For an existing VNet, set
-   `useExistingVnet = true` and its exact `vnetName`. The existing VNet must be in
-   the selected resource group and contain the planned subnet address ranges.
-   After Foundry creates subnets, use `useExistingVnet = true` for prerequisite
-   reruns so the VNet and its subnets are not rewritten.
-5. Choose two disjoint subnet ranges contained in the VNet. These parameters are
-   handoff values only; no subnets are created here.
+- `existingDnsZoneResourceIds` maps zone FQDNs to full ARM IDs for reuse.
+- `dnsZonesSubscriptionId` selects the subscription for **all** zones, including
+  newly created zones; empty resolves to the deployment subscription.
+- `dnsZoneResourceGroupName` selects an already-existing RG for new zones,
+  defaulting to the deployment RG name within that DNS subscription.
+- Missing/empty mappings create zones; nonempty IDs reference them. ID type,
+  subscription, zone FQDN and any legacy RG mapping must agree. Zones spread
+  across multiple subscriptions are not supported by this interface.
+- VNet links with autoregistration disabled are managed for **both** modes.
+  Link names default to `<vnetName>-link`. For an already linked VNet, supply
+  its **exact** link name in `dnsZoneLinkNames` to avoid creating a second link
+  for the same zone/VNet pair.
+- Legacy `existingDnsZones` (FQDN -> RG **name**, not ID) remains accepted.
+  If both forms are supplied they must agree. Never create competing zones for
+  the same namespace.
 
-For Stage 2, the deployment identity also needs scoped
-`Microsoft.Authorization/roleAssignments/write` permission (for example Role
-Based Access Control Administrator) wherever roles are assigned. Shared-resource
-operations need scoped Network Contributor/Private DNS Zone Contributor or
-equivalent custom permissions on the VNet, DNS zones and links, including other
-subscriptions. Provider registration and cross-scope access are not implied by
-RG Contributor. Test managed-identity data roles separately; management-plane
-access alone does not grant Blob/Search/Cosmos/Foundry data access.
+Cross-subscription network/DNS operations require explicit access in every
+selected scope. VNet links alone do not configure enterprise DNS forwarding
+or private client connectivity.
 
-The default data names use a deterministic resource-group hash plus `nameSuffix`.
-For a global name collision, change `nameSuffix` from `01` to `02`, then `03`, etc.,
-or supply explicit unique names. Retain the final suffix/names for every rerun.
-The portal template does not automatically check or retry global names.
-Custom `resourcePrefix` must contain lowercase letters/digits and be at most
-seven characters; `nameSuffix` should be two digits.
+## Eight-output handoff
 
-### Stage 1 portal
-
-Use the Stage 1 button, select the intended subscription and existing RG, and
-set `location`, names, disjoint CIDRs and sizing explicitly. The compiled JSON
-embeds its module; it does not load private Bicep source. Validate and approve
-what-if against the corresponding published revision before deploying. After
-completion, open **Deployment → Outputs** and retain the handoff values privately.
-
-Outputs include all eight prerequisite values plus `agentSubnetName`,
-`peSubnetName` and a non-secret `foundryParameters` handoff object:
+Both entry points expose **exactly** these non-secret outputs. Keep actual
+environment IDs private:
 
 ```text
 existingVnetResourceId
@@ -110,238 +154,140 @@ azureCosmosDBAccountResourceId
 dnsZonesSubscriptionId
 ```
 
-### Stage 1 CLI
-
-From an authorized local checkout, copy
-`bicep/prerequisites.bicepparam` to a private environment-specific file.
-Do not publish its actual IDs. The example assumes the RG already exists.
-Replace all placeholders and review names, CIDRs and sizing:
-
-Confirm the private copy is excluded with `git check-ignore` before adding
-environment values; add a local exclude rule if necessary. The `.local` name
-alone does not keep a file out of Git.
+Copy Stage 1 output values into the identically named Stage 2 parameters.
+Also retain the reviewed `agentSubnetName`/`peSubnetName`, location, DNS zone
+IDs/RGs and existing link names in the private parameter files. DNS identifiers
+are configuration, not additional outputs. Reuse Stage 1's three data-zone IDs
+in Stage 2; supply AI-zone IDs too if Stage 1 created them. Stage 2 creates a new
+Foundry account/project/model; it is not an existing-account upgrade template.
 
 ```powershell
-$subscription = '<your-subscription-id>'
-$resourceGroup = '<your-resource-group>'
-$location = '<supported-azure-region>'
-$parameters = '.\bicep\prerequisites.local.bicepparam'
-# Copy prerequisites.bicepparam beside its source and edit the private copy first.
-az account set --subscription $subscription
-az group show --subscription $subscription --name $resourceGroup --query '{name:name,location:location}' -o json
+$outputs = az deployment group show --subscription $subscription --resource-group $resourceGroup --name private-ai-prerequisites --query properties.outputs -o json | ConvertFrom-Json
+# Inspect locally and copy each .value into the reviewed Stage 2 private file.
+$outputs | ConvertTo-Json -Depth 10
+```
+
+## Parameter files
+
+`prerequisites.bicepparam` is the anonymous production baseline.
+`prerequisites.prod.bicepparam` inherits it; `prerequisites.dev.bicepparam`
+overrides environment, CIDRs and cost-related settings without relaxing private
+access. `main.prod.bicepparam` and `main.dev.bicepparam` inherit
+`main.bicepparam`, which demonstrates full BYO resource and DNS IDs using
+`<subscriptionId>`, `<resourceGroup>`, and neutral resource-name placeholders.
+They must be replaced before Azure validation/deployment.
+
+Copy a selected example beside its source to `*.local.bicepparam`; these files
+are ignored. Verify with `git check-ignore` before adding environment values.
+Preserve `using`/`extends` paths. Never commit actual IDs, tenant names, endpoints,
+credentials, private parameter JSON or deployment screenshots.
+
+## Build, test and lint
+
+Requirements: Azure CLI with Bicep CLI 0.44.1 or later, and Python 3 for the
+standard-library regression suite. Commands run from the repository root.
+
+```powershell
 az bicep lint --file .\bicep\prerequisites.bicep
-az bicep build --file .\bicep\prerequisites.bicep --stdout > $null
-az deployment group validate --subscription $subscription --resource-group $resourceGroup --template-file .\bicep\prerequisites.bicep --parameters $parameters --parameters location=$location
-az deployment group what-if --subscription $subscription --resource-group $resourceGroup --template-file .\bicep\prerequisites.bicep --parameters $parameters --parameters location=$location
-# Only after approval of the what-if:
-az deployment group create --subscription $subscription --resource-group $resourceGroup --name private-ai-prerequisites --mode Incremental --template-file .\bicep\prerequisites.bicep --parameters $parameters --parameters location=$location
-az deployment group show --subscription $subscription --resource-group $resourceGroup --name private-ai-prerequisites --query properties.outputs -o json
-```
-
-Review what-if before deploying. Azure may report default/read-only fields as
-modifications; distinguish those from real changes. Stop on unexpected deletes,
-replacement, public/key authentication enablement, VNet/subnet changes or scope
-changes. Do not use Complete mode. After deployment, retain the exact suffix,
-names, output IDs and reviewed parameters privately for repeatable reruns.
-
-## Stage 2 — Template 15 Foundry
-
-[![Deploy Stage 2 Template 15 to Azure](https://raw.githubusercontent.com/Azure/azure-quickstart-templates/master/1-CONTRIBUTION-GUIDE/images/deploytoazure.svg?sanitize=true)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2FIditbnaya%2Fazure-ai-private-prerequisites%2Fmain%2Fbicep%2Fazuredeploy.json)
-
-This button loads **this package's** published adapted Template 15, not the
-different upstream repository's template. Stage 2 creates a new Foundry account,
-project and model deployment; it is not an existing-Foundry-account upgrade
-template. Supply the Stage 1 IDs to avoid inadvertently creating a second set
-of data services or a second VNet.
-
-### Required output-to-input handoff
-
-Use the prerequisite resource IDs, subnet names/prefixes and DNS resource-group
-mapping from `foundryParameters` in the separately reviewed Foundry deployment.
-It is a values object, not an ARM parameters file.
-
-| Stage 1 output | Stage 2 input | Requirement |
-|---|---|---|
-| `foundryParameters.location` | `location` | Same actual VNet/resource region; RG metadata location alone is not sufficient. |
-| `existingVnetResourceId` | `existingVnetResourceId` | Full VNet ARM ID, including its subscription and RG. Do not leave blank. |
-| `vnetAddressPrefix` | `vnetAddressPrefix` | Approved VNet range; cannot replace subnet containment checks. |
-| `agentSubnetName`, `agentSubnetPrefix` | Same parameter names | Exact planned/existing agent subnet name and CIDR. |
-| `peSubnetName`, `peSubnetPrefix` | Same parameter names | Exact planned/existing PE subnet name and CIDR. |
-| `aiSearchResourceId` | `aiSearchResourceId` | Full existing Search ARM ID, not its hostname. |
-| `azureStorageAccountResourceId` | `azureStorageAccountResourceId` | Full existing Storage ARM ID, not an account key. |
-| `azureCosmosDBAccountResourceId` | `azureCosmosDBAccountResourceId` | Full existing Cosmos account ARM ID. |
-| `dnsZonesSubscriptionId` | `dnsZonesSubscriptionId` | Subscription containing the reused DNS zones. |
-| `foundryParameters.existingDnsZones` | `existingDnsZones` | Zone FQDN → **RG name**, not zone resource ID. |
-
-Also set the new account prefix (`aiServices`), project name, model
-name/version/SKU/capacity and supported location deliberately. Quota/availability
-must be checked for the model as well as the underlying services.
-
-The Stage 1 mapping normally looks like this (replace the generic RG placeholder):
-
-```json
-{
-  "privatelink.search.windows.net": "<prerequisites-resource-group>",
-  "privatelink.blob.core.windows.net": "<prerequisites-resource-group>",
-  "privatelink.documents.azure.com": "<prerequisites-resource-group>",
-  "privatelink.services.ai.azure.com": "",
-  "privatelink.openai.azure.com": "",
-  "privatelink.cognitiveservices.azure.com": ""
-}
-```
-
-Keep the three data zone mappings nonempty so Stage 2 reuses Stage 1 DNS.
-Empty Foundry-zone mappings let Stage 2 create those zones in the Foundry RG
-and link them to the VNet. For pre-existing Foundry zones, supply their actual RG
-names instead. All reused zones use the single `dnsZonesSubscriptionId`; this
-interface cannot describe existing zones spread across multiple subscriptions.
-Do not create duplicate competing zones for the same namespace.
-
-For a fresh VNet, the default handoff matches the Foundry template's default names:
-
-```text
-agentSubnetName = agent-subnet
-peSubnetName = pe-subnet
-agentSubnetPrefix = 10.77.0.0/24
-peSubnetPrefix = 10.77.1.0/26
-```
-
-For a VNet that already has the intended subnets, pass **their existing names**.
-Matching CIDRs alone is not sufficient. For example, if they are named
-`workload-agent` and `workload-private-endpoints`, set those names in both templates.
-Otherwise Foundry attempts to create `agent-subnet` / `pe-subnet` over occupied
-ranges and fails with `NetcfgSubnetRangesOverlap`.
-**Do not delete working subnets to fix this error.**
-
-The Foundry template must use the existing three DNS zones and create the private
-endpoint DNS zone groups. It may create additional Foundry DNS zones separately.
-Data access also requires private client connectivity and separately assigned
-Entra roles. Verify private DNS from the consuming VNet and on-premises clients;
-VNet links alone do not configure enterprise DNS forwarding or VPN/ExpressRoute.
-
-Keep `firewallPrivateIp` empty unless an existing, reachable firewall is intended
-to handle agent egress. The prerequisite template does not deploy a firewall or
-route table. The Foundry template's private subnets require an explicit egress
-path for any public outbound traffic.
-
-### Resource-group, location and routing choices
-
-**Simplest path:** use the same subscription, RG and location for both stages.
-Stage 1's VNet/data/zones are reused directly; Stage 2 places new Foundry resources
-and private endpoints in that RG.
-
-**Separated platform/workload RGs:** Stage 2 can target a different Foundry RG.
-The full `existingVnetResourceId` still selects the Stage 1 VNet's subscription/RG;
-subnet changes and the optional agent UDR are scoped to that VNet RG, not inferred
-from the Foundry RG. Private endpoint resources are created in the Foundry
-deployment RG and attach to the selected VNet's PE subnet. Data-service IDs and
-DNS mappings retain their original scopes. The identity must have permissions
-in every involved scope, and the selected `location` must match the VNet region.
-Changing the Foundry RG does not require deleting/recreating the VNet or putting
-its RG name into every DNS mapping.
-
-Neither stage creates a firewall, peering, VPN/ExpressRoute, NAT or enterprise DNS
-forwarding. With `firewallPrivateIp` nonempty, Stage 2 creates an agent-subnet
-default route to that **existing** firewall; approve reachability, peering,
-return routing and DNS before use. An empty value means no template-created
-firewall route, **not automatic internet access**: private subnets have implicit
-outbound access disabled. Provide an approved supported egress design for runtime,
-authentication and selected tools/evaluation/telemetry dependencies. Private
-endpoint and service-managed flows do not all pass through that default route.
-
-### Stage 2 portal
-
-Use the Stage 2 button only after Stage 1 succeeds and its outputs are reviewed.
-Select the approved Foundry subscription/RG, set the handoff table inputs,
-configure model and egress settings, then validate/approve what-if against the
-published template. A portal JSON deployment is not automatically populated
-from a previous deployment's outputs; copy the values explicitly. Check that
-the plan reuses the intended data services/VNet/zones and creates only approved
-Foundry resources, subnets/endpoints and role assignments.
-
-### Stage 2 CLI
-
-From the package root, copy `bicep/main.bicepparam` beside its source as
-`bicep/main.local.bicepparam`, verify Git exclusion, and edit it with the handoff
-table values plus the approved model/network settings. Its `using './main.bicep'`
-line must remain valid. Read the Stage 1 handoff locally:
-
-```powershell
-$stage1Outputs = az deployment group show --subscription $subscription --resource-group $resourceGroup --name private-ai-prerequisites --query properties.outputs -o json | ConvertFrom-Json
-$handoff = $stage1Outputs.foundryParameters.value
-$handoff | ConvertTo-Json -Depth 10 # Contains environment IDs: retain privately.
-```
-
-`$handoff` is an inspection/copy source, not a deployable parameter file. Populate
-the reviewed Stage 2 file before running these commands:
-
-```powershell
-$foundrySubscription = $subscription # Or the separately approved subscription ID
-$foundryResourceGroup = $resourceGroup # Or the separately approved Foundry RG
-$stage2Parameters = '.\bicep\main.local.bicepparam'
 az bicep lint --file .\bicep\main.bicep
-az bicep build --file .\bicep\main.bicep --stdout > $null
-az deployment group validate --subscription $foundrySubscription --resource-group $foundryResourceGroup --template-file .\bicep\main.bicep --parameters $stage2Parameters --parameters location=$location
-az deployment group what-if --subscription $foundrySubscription --resource-group $foundryResourceGroup --template-file .\bicep\main.bicep --parameters $stage2Parameters --parameters location=$location
-# Only after approval of exact scopes, handoff, role changes and what-if:
-az deployment group create --subscription $foundrySubscription --resource-group $foundryResourceGroup --name private-foundry --mode Incremental --template-file .\bicep\main.bicep --parameters $stage2Parameters --parameters location=$location
+az bicep build --file .\bicep\prerequisites.bicep --outfile .\bicep\prerequisites.json
+az bicep build --file .\bicep\main.bicep --outfile .\bicep\azuredeploy.json
+az bicep build-params --file .\bicep\prerequisites.prod.bicepparam --stdout > $null
+az bicep build-params --file .\bicep\main.prod.bicepparam --stdout > $null
+python -m unittest discover -s .\tests -v
+# One focused regression test:
+python -m unittest discover -s .\tests -k network_validation -v
 ```
 
-Stop on unexpected deletes/replacements, public/key-auth enablement, unrelated
-network changes or scope changes. Incremental mode does not guarantee that
-property updates are nondestructive. Do not enable local authentication to work
-around an unsupported portal feature without a separate approved exception.
+Tests compile both entry points and all parameter examples, evaluate the actual
+Bicep validation functions (including rejected CIDRs/IDs), inspect private
+subnets/DNS links, and verify exact outputs and generated-artifact consistency.
+These checks do not contact Azure and do not establish deployment success.
 
-## Repeatability
+## Azure validation and deployment safeguards
 
-Retain Stage 1 final suffix/names and reuse the same resource IDs. After Stage 2
-creates subnets, rerun Stage 1 with `useExistingVnet = true`; do not overwrite
-the populated VNet with a fresh-VNet declaration. Preserve exact subnet names
-and CIDRs on Stage 2 reruns.
+Select an approved existing RG, explicit subscription/region and a reviewed
+private parameter file. Do not use the CLI's default subscription implicitly.
+Register required providers before validation: `Microsoft.Network`,
+`Microsoft.Storage`, `Microsoft.Search`, `Microsoft.DocumentDB`, plus
+`Microsoft.App`, `Microsoft.CognitiveServices`, `Microsoft.ManagedIdentity`
+and `Microsoft.Resources` for Stage 2; confirm any
+`Microsoft.ContainerService` requirements for the selected agent service.
 
-New Stage 2 names are deterministic for a stable RG/account prefix with an empty
-`deploymentTimestamp`. An existing deployment created with a timestamp seed
-must keep its original nonempty seed; changing the seed, RG or account prefix
-can create new resources. Do not use a new timestamp as an upgrade strategy.
-Record approved parameters/what-if evidence privately, test changes in
-nonproduction and take supported backups before risky changes.
+Use scoped Contributor/custom deployment permissions, scoped network/DNS
+permissions in shared subscriptions/RGs, and Stage 2
+`Microsoft.Authorization/roleAssignments/write` permissions (for example
+RBAC Administrator). Provider registration is subscription-scoped. Management
+permissions do not grant data-plane access.
+
+```powershell
+$subscription = '<subscriptionId>'
+$resourceGroup = '<resourceGroup>'
+$location = '<region>'
+$parameters = '.\bicep\prerequisites.local.bicepparam'
+az group show --subscription $subscription --name $resourceGroup
+az deployment group validate --subscription $subscription --resource-group $resourceGroup --template-file .\bicep\prerequisites.bicep --parameters $parameters --parameters location=$location
+az deployment group what-if --subscription $subscription --resource-group $resourceGroup --mode Incremental --template-file .\bicep\prerequisites.bicep --parameters $parameters --parameters location=$location
+# Only after approval of the exact what-if, targets and parameter revision:
+az deployment group create --subscription $subscription --resource-group $resourceGroup --name private-ai-prerequisites --mode Incremental --template-file .\bicep\prerequisites.bicep --parameters $parameters --parameters location=$location
+```
+
+For Stage 2, substitute its approved subscription/RG,
+`.\bicep\main.bicep`, private `main.local.bicepparam`, and deployment name
+`private-foundry`. Retain the exact source revision, names, scopes and reviewed
+parameters privately for reruns.
+
+Stop on unexpected deletes/replacements, public/key-auth enablement, subnet or
+scope changes. Incremental mode does not guarantee nondestructive property
+updates. What-if must be run against the actual environment; no
+absence-of-destructive-change claim can be made from offline compilation alone.
+Neither validation nor what-if is automatically performed by editing/publishing
+this repository. Deployment and shared-resource cleanup require explicit approval.
+
+## Compatibility and change summary
+
+- Stage 1 now owns explicit subnet creation. Existing Stage 1 installations with
+  populated VNets must use reuse mode with their exact subnet names/CIDRs.
+- Output names/types for the eight-value contract are unchanged. Extra former
+  Stage 1 outputs (`agentSubnetName`, `peSubnetName`, `foundryParameters`) were
+  removed to meet the exact contract; consumers must retain these settings in
+  their parameter configuration rather than read the removed object.
+- New defaults use normalized environment-aware names. To preserve an existing
+  deployment, set `namingMode = 'legacy'` and retain original Stage 1
+  `resourcePrefix`/`nameSuffix`/explicit names and Stage 2
+  `aiServices`/`firstProjectName`/`deploymentTimestamp`. Alternatively pin
+  `accountNameOverride`, `projectNameOverride`, VNet/data names deliberately.
+  Changing the seed, RG, workload or instance can create new resources, not
+  rename the existing ones.
+  Use legacy mode for an in-place migration: account/project overrides alone
+  do not preserve endpoint, capability-host, route-table or role assignment names.
+- Existing DNS RG mappings remain supported. Links are now explicitly managed
+  even for reused zones. Older Stage 2 links used service/suffix names; populate
+  `dnsZoneLinkNames` with the exact deployed names before migration.
+- New Blob Data Owner assignment names include the project principal so isolated
+  environments can use BYO storage without assignment-name collisions.
+  Legacy mode preserves the old assignment name; do not switch assignment
+  naming for existing deployments without a reviewed migration.
+- Search auth/semantic mode, Storage key/bypass settings and Cosmos
+  auth/backup/zone settings are configurable, retaining secure defaults.
+  Cosmos TLS and backup policy are now explicit. The project capability host
+  omits the unsupported `capabilityHostKind` property for its pinned API.
+  Taggable managed resources share enforced environment/workload tags.
 
 ## Production acceptance
 
-- Verify PE approval, service public-access/local-auth settings, private DNS from
-  actual clients and agent paths, and managed-identity data operations. Validate
-  existing BYO resource settings; supplying an ID does not prove compatibility
-  or automatically harden that resource. Unauthorized/public access must fail.
-- Provide VPN/ExpressRoute or approved private runners, conditional DNS forwarding,
-  egress allow rules and return routing. VNet links/PEs alone do not provide client
-  connectivity or a complete deny-all firewall policy.
-- Size Search SKU/replicas/partitions, Storage redundancy, Cosmos capacity and
-  model TPM using workload tests. Three Search replicas cost more than a demo
-  configuration and do not alone certify all SLA conditions. Cosmos remains
-  single-region with zone redundancy opt-in; Storage ZRS is not cross-region DR.
-- Define SLOs/RTO/RPO, backup/restore and regional recovery. HA/DR, alternate model
-  capacity and failover drills require a separate tested design.
-- Add diagnostic settings, monitored Log Analytics/Application Insights, health/
-  capacity/security alerts, budgets, incident ownership and retention/privacy
-  controls. These stages do not deliver a complete monitoring/SRE solution.
-- Keep demos, temporary auth exceptions and full prompt/response capture separate
-  from production. Do not commit real IDs, endpoints, credentials, document data,
-  local parameter files or deployment screenshots.
+- Verify private endpoint approval, service public/local-auth settings and
+  private DNS from actual VNet and on-premises clients. Test managed-identity
+  Blob/Search/Cosmos/Foundry operations; public and unauthorized access must fail.
+- Confirm actual BYO-resource policy/configuration, approved private connectivity,
+  DNS forwarding, runtime egress, firewall allow rules and return routing.
+- Load-test capacity/TPM, define SLO/RTO/RPO, test backups/restores and document
+  regional recovery/alternate model capacity. This single-region baseline is
+  not an HA/DR guarantee.
+- Add diagnostic settings, approved telemetry retention/privacy controls,
+  health/security/capacity alerts, budgets and incident ownership.
+- Review publication rights and privacy separately; ignored files and history
+  still require review. Do not delete the prerequisites RG while Stage 2 depends
+  on it.
 
-## Publication and cleanup
-
-This public package is a reviewed source snapshot, not permission to publish a
-private working repository or its history. Local edits, ignored files and Git
-history require separate privacy/rights review; portal buttons always execute the
-hosted revision. The preparation task does not perform Azure deployments.
-Cleanup requires explicit approval of the subscription/RG and all shared-resource
-ownership; do not delete the prerequisites RG while Stage 2 depends on it.
-
-## Source
-
-`bicep/prerequisites.bicep` and `bicep/main.bicep` share network-secured modules.
-`prerequisites.json` and `azuredeploy.json` are their respective compiled portal
-artifacts; keep them synchronized with the reviewed Bicep revision.
-The Foundry/data-service patterns derive from the
-[Microsoft Foundry network-secured standard agent sample](https://github.com/microsoft-foundry/foundry-samples/tree/main/infrastructure/infrastructure-setup-bicep/15-private-network-standard-agent-setup).
-The MIT license notice is included.
+The upstream-derived patterns are distributed with the included MIT license.

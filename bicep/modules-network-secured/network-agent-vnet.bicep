@@ -7,6 +7,7 @@ the firewallPrivateIp for UDR + private subnet configuration.
 
 @description('Azure region for the deployment')
 param location string
+param tags object = {}
 
 @description('The name of the virtual network')
 param vnetName string
@@ -38,6 +39,7 @@ param peSubnetPrefix string = ''
 // ===== NEW: Firewall parameter =====
 @description('Private IP of the Azure Firewall. Passed to vnet/existing-vnet modules for UDR creation.')
 param firewallPrivateIp string = ''
+param routeTableName string = ''
 
 // Create new VNet if needed
 module newVNet 'vnet.bicep' = if (!useExistingVnet) {
@@ -46,11 +48,13 @@ module newVNet 'vnet.bicep' = if (!useExistingVnet) {
     location: location
     vnetName: vnetName
     agentSubnetName: agentSubnetName
-    peSubnetName: peSubnetName
+    peSubnetName: agentSubnetName != peSubnetName ? peSubnetName : fail('Agent and PE subnet names must be distinct.')
     vnetAddressPrefix: vnetAddressPrefix
     agentSubnetPrefix: agentSubnetPrefix
     peSubnetPrefix: peSubnetPrefix
     firewallPrivateIp: firewallPrivateIp
+    routeTableName: routeTableName
+    tags: tags
   }
 }
 
@@ -64,19 +68,37 @@ module existingVNet 'existing-vnet.bicep' = if (useExistingVnet) {
     vnetResourceGroupName: existingVnetResourceGroupName
     vnetSubscriptionId: existingVnetSubscriptionId
     agentSubnetName: agentSubnetName
-    peSubnetName: peSubnetName
+    peSubnetName: agentSubnetName != peSubnetName ? peSubnetName : fail('Agent and PE subnet names must be distinct.')
     agentSubnetPrefix: agentSubnetPrefix
     peSubnetPrefix: peSubnetPrefix
     firewallPrivateIp: firewallPrivateIp
+    routeTableName: routeTableName
+    vnetAddressPrefix: vnetAddressPrefix
+    tags: tags
   }
 }
 
 // Provide unified outputs regardless of which module was used
-output virtualNetworkName string = useExistingVnet ? existingVNet.outputs.virtualNetworkName : newVNet.outputs.virtualNetworkName
-output virtualNetworkId string = useExistingVnet ? existingVNet.outputs.virtualNetworkId : newVNet.outputs.virtualNetworkId
-output virtualNetworkSubscriptionId string = useExistingVnet ? existingVNet.outputs.virtualNetworkSubscriptionId : newVNet.outputs.virtualNetworkSubscriptionId
-output virtualNetworkResourceGroup string = useExistingVnet ? existingVNet.outputs.virtualNetworkResourceGroup : newVNet.outputs.virtualNetworkResourceGroup
+output virtualNetworkName string = useExistingVnet
+  ? existingVNet!.outputs.virtualNetworkName
+  : newVNet!.outputs.virtualNetworkName
+output virtualNetworkId string = useExistingVnet
+  ? existingVNet!.outputs.virtualNetworkId
+  : newVNet!.outputs.virtualNetworkId
+output virtualNetworkSubscriptionId string = useExistingVnet
+  ? existingVNet!.outputs.virtualNetworkSubscriptionId
+  : newVNet!.outputs.virtualNetworkSubscriptionId
+output virtualNetworkResourceGroup string = useExistingVnet
+  ? existingVNet!.outputs.virtualNetworkResourceGroup
+  : newVNet!.outputs.virtualNetworkResourceGroup
 output agentSubnetName string = agentSubnetName
 output peSubnetName string = peSubnetName
-output agentSubnetId string = useExistingVnet ? existingVNet.outputs.agentSubnetId : newVNet.outputs.agentSubnetId
-output peSubnetId string = useExistingVnet ? existingVNet.outputs.peSubnetId : newVNet.outputs.peSubnetId
+output agentSubnetId string = useExistingVnet ? existingVNet!.outputs.agentSubnetId : newVNet!.outputs.agentSubnetId
+output peSubnetId string = useExistingVnet ? existingVNet!.outputs.peSubnetId : newVNet!.outputs.peSubnetId
+output vnetAddressPrefix string = useExistingVnet
+  ? existingVNet!.outputs.vnetAddressPrefix
+  : newVNet!.outputs.vnetAddressPrefix
+output agentSubnetPrefix string = useExistingVnet
+  ? existingVNet!.outputs.agentSubnetPrefix
+  : newVNet!.outputs.agentSubnetPrefix
+output peSubnetPrefix string = useExistingVnet ? existingVNet!.outputs.peSubnetPrefix : newVNet!.outputs.peSubnetPrefix

@@ -18,6 +18,8 @@ param defaultOutboundAccess bool = false
 
 @description('Properties of an existing exact-name subnet. Preserve independently managed NSGs, endpoints, routes and other settings.')
 param existingProperties object = {}
+@allowed(['Enabled', 'Disabled'])
+param privateEndpointNetworkPolicies string = existingProperties.?privateEndpointNetworkPolicies ?? 'Disabled'
 
 var writablePropertyNames = [
   'addressPrefix'
@@ -35,15 +37,24 @@ var writablePropertyNames = [
   'serviceEndpoints'
   'sharingScope'
 ]
-var preservedProperties = toObject(filter(items(existingProperties), property => contains(writablePropertyNames, property.key)), property => property.key, property => property.value)
+var preservedProperties = toObject(
+  filter(items(existingProperties), property => contains(writablePropertyNames, property.key)),
+  property => property.key,
+  property => property.value
+)
 
 resource subnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' = {
   name: '${vnetName}/${subnetName}'
-  properties: union(preservedProperties, {
-    addressPrefix: addressPrefix
-    delegations: delegations
-    defaultOutboundAccess: defaultOutboundAccess
-  }, !empty(routeTableId) ? { routeTable: { id: routeTableId } } : {})
+  properties: union(
+    preservedProperties,
+    {
+      addressPrefix: addressPrefix
+      delegations: delegations
+      defaultOutboundAccess: defaultOutboundAccess
+      privateEndpointNetworkPolicies: privateEndpointNetworkPolicies
+    },
+    !empty(routeTableId) ? { routeTable: { id: routeTableId } } : {}
+  )
 }
 
 output subnetId string = subnet.id

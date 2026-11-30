@@ -1,41 +1,28 @@
-/*
-Standard Setup Network Secured Steps for main.bicep
------------------------------------
-MODIFIED: Added firewallPrivateIp parameter to enable UDR + private subnet testing.
-When firewallPrivateIp is set, all agent subnet traffic is forced through the firewall
-and defaultOutboundAccess is disabled on both subnets.
-
-Based on: github.com/microsoft-foundry/foundry-samples
-  infrastructure/infrastructure-setup-bicep/15-private-network-standard-agent-setup
-*/
+// Adapted from microsoft-foundry/foundry-samples Template 15.
+targetScope = 'resourceGroup'
+import { namingStem, checkedResourceId } from 'modules-network-secured/deployment-functions.bicep'
 
 @description('Location for all resources.')
-@allowed([
-  'westus'
-  'eastus'
-  'eastus2'
-  'japaneast'
-  'francecentral'
-  'spaincentral'
-  'uaenorth'
-  'southcentralus'
-  'italynorth'
-  'germanywestcentral'
-  'brazilsouth'
-  'southafricanorth'
-  'australiaeast'
-  'swedencentral'
-  'canadaeast'
-  'westeurope'
-  'westus3'
-  'uksouth'
-  'southindia'
-  'koreacentral'
-  'polandcentral'
-  'switzerlandnorth'
-  'norwayeast'
-])
-param location string = 'eastus'
+param location string
+@minLength(1)
+@maxLength(6)
+param workload string = 'ai'
+@allowed(['dev', 'test', 'prod'])
+param env string = 'prod'
+@minLength(1)
+@maxLength(6)
+param regionCode string = 'region'
+@minLength(2)
+@maxLength(2)
+param instance string = '01'
+@allowed(['normalized', 'legacy'])
+param namingMode string = 'normalized'
+param tags object = {}
+var resourceTags = union(tags, { workload: workload, environment: env, region: location, instance: instance })
+var stem = namingStem(workload, env, regionCode, instance)
+@description('Pin these names when migrating an existing deployment to normalized naming.')
+param accountNameOverride string = ''
+param projectNameOverride string = ''
 
 @description('Name for your AI Services resource.')
 @minLength(1)
@@ -57,8 +44,14 @@ param modelCapacity int = 30
 
 @description('Legacy naming seed. For an existing timestamp-named deployment, pass its original timestamp on every rerun. Empty uses a stable resource-group seed.')
 param deploymentTimestamp string = ''
-var uniqueSuffix = substring(uniqueString('${resourceGroup().id}-${deploymentTimestamp}'), 0, empty(deploymentTimestamp) ? 8 : 4)
-var accountName = toLower('${aiServices}${uniqueSuffix}')
+var uniqueSuffix = substring(
+  uniqueString('${resourceGroup().id}-${deploymentTimestamp}'),
+  0,
+  empty(deploymentTimestamp) ? 8 : 4
+)
+var accountName = !empty(accountNameOverride)
+  ? accountNameOverride
+  : (namingMode == 'legacy' ? toLower('${aiServices}${uniqueSuffix}') : 'aif-${stem}')
 
 @description('Name for your project resource.')
 param firstProjectName string = 'project'
@@ -71,7 +64,9 @@ param displayName string = 'network secured agent project'
 
 // Virtual Network parameters
 @description('Virtual Network name')
-param vnetName string = 'agent-vnet-test'
+param vnetName string = namingMode == 'legacy'
+  ? 'agent-vnet-test'
+  : 'vnet-${namingStem(workload, env, regionCode, instance)}'
 
 @description('The name of Agents Subnet')
 param agentSubnetName string = 'agent-subnet'
@@ -83,14 +78,14 @@ param peSubnetName string = 'pe-subnet'
 @description('Existing Virtual Network Resource ID')
 param existingVnetResourceId string = ''
 
-@description('Address space for the VNet (only used for new VNet)')
-param vnetAddressPrefix string = ''
+@description('Reviewed VNet address space, validated against the existing VNet when reusing one.')
+param vnetAddressPrefix string = '10.77.0.0/23'
 
 @description('Address prefix for the agent subnet')
-param agentSubnetPrefix string = ''
+param agentSubnetPrefix string = '10.77.0.0/24'
 
 @description('Address prefix for the private endpoint subnet')
-param peSubnetPrefix string = ''
+param peSubnetPrefix string = '10.77.1.0/26'
 
 @description('The AI Search Service full ARM Resource ID (optional)')
 param aiSearchResourceId string = ''
@@ -99,8 +94,11 @@ param azureStorageAccountResourceId string = ''
 @description('The Cosmos DB Account full ARM Resource ID (optional)')
 param azureCosmosDBAccountResourceId string = ''
 
-@description('Subscription ID where existing private DNS zones are located.')
+@description('Subscription for all private DNS zones, new or reused. Empty uses the deployment subscription.')
 param dnsZonesSubscriptionId string = ''
+param dnsZoneResourceGroupName string = resourceGroup().name
+param existingDnsZoneResourceIds object = {}
+param dnsZoneLinkNames object = {}
 
 @description('Object mapping DNS zone names to their resource group')
 param existingDnsZones object = {
@@ -122,8 +120,7 @@ param dnsZoneNames array = [
   'privatelink.documents.azure.com'
 ]
 
-// ===== NEW: Firewall parameter for UDR + private subnet =====
-@description('Private IP of the Azure Firewall. When set, creates a UDR forcing 0.0.0.0/0 through the firewall and disables default outbound access on subnets.')
+@description('Existing firewall private IP. Empty creates no UDR; both subnets remain private.')
 param firewallPrivateIp string = ''
 
 @description('Search replicas. Three supports query and indexing availability; validate regional capacity and SKU limits.')
@@ -131,24 +128,57 @@ param firewallPrivateIp string = ''
 @maxValue(12)
 param searchReplicaCount int = 3
 
-@minValue(1)
-@maxValue(12)
+@allowed([1, 2, 3, 4, 6, 12])
 param searchPartitionCount int = 1
 
 @allowed(['basic', 'standard', 'standard2', 'standard3', 'storage_optimized_l1', 'storage_optimized_l2'])
 param searchSkuName string = 'standard'
+param searchDisableLocalAuth bool = true
+@allowed(['disabled', 'free', 'standard'])
+param searchSemanticSearch string = 'disabled'
 
 @description('Storage redundancy SKU. Verify regional support; geo-replication alone is not an application DR plan.')
 @allowed(['Standard_LRS', 'Standard_ZRS', 'Standard_GRS', 'Standard_RAGRS', 'Standard_GZRS', 'Standard_RAGZRS'])
 param storageSkuName string = 'Standard_ZRS'
+param storageAllowSharedKeyAccess bool = false
+@allowed([
+  'None'
+  'AzureServices'
+  'Logging'
+  'Metrics'
+  'Logging, Metrics'
+  'AzureServices, Logging'
+  'AzureServices, Metrics'
+  'AzureServices, Logging, Metrics'
+])
+param storageNetworkAclBypass string = 'None'
 
 @description('Enable Cosmos DB availability-zone redundancy only in a supported region. This template remains single-region.')
 param cosmosZoneRedundant bool = false
+param cosmosDisableLocalAuth bool = true
+@minValue(60)
+@maxValue(1440)
+param cosmosBackupIntervalInMinutes int = 240
+@minValue(8)
+@maxValue(720)
+param cosmosBackupRetentionInHours int = 24
+@allowed(['Geo', 'Local', 'Zone'])
+param cosmosBackupStorageRedundancy string = 'Geo'
 
-var projectName = toLower('${firstProjectName}${uniqueSuffix}')
-var cosmosDBName = toLower('${aiServices}${uniqueSuffix}cosmosdb')
-var aiSearchName = toLower('${aiServices}${uniqueSuffix}search')
-var azureStorageName = empty(deploymentTimestamp) ? toLower('st${uniqueString(resourceGroup().id, aiServices)}') : toLower('${aiServices}${uniqueSuffix}storage')
+var projectName = !empty(projectNameOverride)
+  ? projectNameOverride
+  : (namingMode == 'legacy' ? toLower('${firstProjectName}${uniqueSuffix}') : 'proj-${stem}')
+param cosmosDBName string = namingMode == 'legacy'
+  ? toLower('${aiServices}${substring(uniqueString('${resourceGroup().id}-${deploymentTimestamp}'), 0, empty(deploymentTimestamp) ? 8 : 4)}cosmosdb')
+  : 'cosmos-${namingStem(workload, env, regionCode, instance)}'
+param aiSearchName string = namingMode == 'legacy'
+  ? toLower('${aiServices}${substring(uniqueString('${resourceGroup().id}-${deploymentTimestamp}'), 0, empty(deploymentTimestamp) ? 8 : 4)}search')
+  : 'srch-${namingStem(workload, env, regionCode, instance)}'
+param azureStorageName string = namingMode == 'legacy'
+  ? (empty(deploymentTimestamp)
+      ? toLower('st${uniqueString(resourceGroup().id, aiServices)}')
+      : toLower('${aiServices}${substring(uniqueString('${resourceGroup().id}-${deploymentTimestamp}'), 0, 4)}storage'))
+  : 'st${replace(namingStem(workload, env, regionCode, instance), '-', '')}'
 
 // Check if existing resources have been passed in
 var storagePassedIn = azureStorageAccountResourceId != ''
@@ -156,29 +186,33 @@ var searchPassedIn = aiSearchResourceId != ''
 var cosmosPassedIn = azureCosmosDBAccountResourceId != ''
 var existingVnetPassedIn = existingVnetResourceId != ''
 
-var acsParts = split(aiSearchResourceId, '/')
+var acsParts = split(checkedResourceId(aiSearchResourceId, 'Microsoft.Search/searchServices'), '/')
 var aiSearchServiceSubscriptionId = searchPassedIn ? acsParts[2] : subscription().subscriptionId
 var aiSearchServiceResourceGroupName = searchPassedIn ? acsParts[4] : resourceGroup().name
 
-var cosmosParts = split(azureCosmosDBAccountResourceId, '/')
+var cosmosParts = split(checkedResourceId(azureCosmosDBAccountResourceId, 'Microsoft.DocumentDB/databaseAccounts'), '/')
 var cosmosDBSubscriptionId = cosmosPassedIn ? cosmosParts[2] : subscription().subscriptionId
 var cosmosDBResourceGroupName = cosmosPassedIn ? cosmosParts[4] : resourceGroup().name
 
-var storageParts = split(azureStorageAccountResourceId, '/')
+var storageParts = split(checkedResourceId(azureStorageAccountResourceId, 'Microsoft.Storage/storageAccounts'), '/')
 var azureStorageSubscriptionId = storagePassedIn ? storageParts[2] : subscription().subscriptionId
 var azureStorageResourceGroupName = storagePassedIn ? storageParts[4] : resourceGroup().name
 
-var vnetParts = split(existingVnetResourceId, '/')
+var vnetParts = split(checkedResourceId(existingVnetResourceId, 'Microsoft.Network/virtualNetworks'), '/')
 var vnetSubscriptionId = existingVnetPassedIn ? vnetParts[2] : subscription().subscriptionId
 var vnetResourceGroupName = existingVnetPassedIn ? vnetParts[4] : resourceGroup().name
 var existingVnetName = existingVnetPassedIn ? last(vnetParts) : vnetName
 var trimVnetName = trim(existingVnetName)
 
 // Resolve DNS zones subscription ID
-var resolvedDnsZonesSubscriptionId = empty(dnsZonesSubscriptionId) ? subscription().subscriptionId : dnsZonesSubscriptionId
+var resolvedDnsZonesSubscriptionId = empty(dnsZonesSubscriptionId)
+  ? subscription().subscriptionId
+  : dnsZonesSubscriptionId
 
 @description('The name of the project capability host to be created')
-param projectCapHost string = 'caphostproj'
+param projectCapHost string = namingMode == 'legacy'
+  ? 'caphostproj'
+  : 'caphost-${namingStem(workload, env, regionCode, instance)}'
 
 // Create Virtual Network and Subnets
 module vnet 'modules-network-secured/network-agent-vnet.bicep' = {
@@ -195,6 +229,8 @@ module vnet 'modules-network-secured/network-agent-vnet.bicep' = {
     peSubnetPrefix: peSubnetPrefix
     existingVnetSubscriptionId: vnetSubscriptionId
     firewallPrivateIp: firewallPrivateIp
+    routeTableName: namingMode == 'legacy' ? '' : 'rt-agent-${stem}'
+    tags: resourceTags
   }
 }
 
@@ -212,6 +248,7 @@ module aiAccount 'modules-network-secured/ai-account-identity.bicep' = {
     modelSkuName: modelSkuName
     modelCapacity: modelCapacity
     agentSubnetId: vnet.outputs.agentSubnetId
+    tags: resourceTags
   }
 }
 
@@ -224,9 +261,6 @@ module validateExistingResources 'modules-network-secured/validate-existing-reso
     aiSearchResourceId: aiSearchResourceId
     azureStorageAccountResourceId: azureStorageAccountResourceId
     azureCosmosDBAccountResourceId: azureCosmosDBAccountResourceId
-    existingDnsZones: existingDnsZones
-    dnsZoneNames: dnsZoneNames
-    dnsZonesSubscriptionId: resolvedDnsZonesSubscriptionId
   }
 }
 
@@ -248,8 +282,17 @@ module aiDependencies 'modules-network-secured/standard-dependent-resources.bice
     searchReplicaCount: searchReplicaCount
     searchPartitionCount: searchPartitionCount
     searchSkuName: searchSkuName
+    searchDisableLocalAuth: searchDisableLocalAuth
+    searchSemanticSearch: searchSemanticSearch
     sku: { name: storageSkuName }
     cosmosZoneRedundant: cosmosZoneRedundant
+    storageAllowSharedKeyAccess: storageAllowSharedKeyAccess
+    storageNetworkAclBypass: storageNetworkAclBypass
+    cosmosDisableLocalAuth: cosmosDisableLocalAuth
+    cosmosBackupIntervalInMinutes: cosmosBackupIntervalInMinutes
+    cosmosBackupRetentionInHours: cosmosBackupRetentionInHours
+    cosmosBackupStorageRedundancy: cosmosBackupStorageRedundancy
+    tags: resourceTags
   }
   dependsOn: [validateExistingResources]
 }
@@ -261,7 +304,10 @@ resource storage 'Microsoft.Storage/storageAccounts@2022-05-01' existing = {
 
 resource aiSearch 'Microsoft.Search/searchServices@2023-11-01' existing = {
   name: aiDependencies.outputs.aiSearchName
-  scope: resourceGroup(aiDependencies.outputs.aiSearchServiceSubscriptionId, aiDependencies.outputs.aiSearchServiceResourceGroupName)
+  scope: resourceGroup(
+    aiDependencies.outputs.aiSearchServiceSubscriptionId,
+    aiDependencies.outputs.aiSearchServiceResourceGroupName
+  )
 }
 
 resource cosmosDB 'Microsoft.DocumentDB/databaseAccounts@2024-11-15' existing = {
@@ -280,7 +326,6 @@ module privateEndpointAndDNS 'modules-network-secured/private-endpoint-and-dns.b
     cosmosDBName: aiDependencies.outputs.cosmosDBName
     vnetName: vnet.outputs.virtualNetworkName
     peSubnetName: vnet.outputs.peSubnetName
-    suffix: uniqueSuffix
     vnetResourceGroupName: vnet.outputs.virtualNetworkResourceGroup
     vnetSubscriptionId: vnet.outputs.virtualNetworkSubscriptionId
     cosmosDBSubscriptionId: cosmosDBSubscriptionId
@@ -291,6 +336,12 @@ module privateEndpointAndDNS 'modules-network-secured/private-endpoint-and-dns.b
     storageAccountSubscriptionId: azureStorageSubscriptionId
     existingDnsZones: existingDnsZones
     dnsZonesSubscriptionId: resolvedDnsZonesSubscriptionId
+    dnsZoneResourceGroupName: dnsZoneResourceGroupName
+    existingDnsZoneResourceIds: existingDnsZoneResourceIds
+    dnsZoneLinkNames: dnsZoneLinkNames
+    dnsZoneNames: dnsZoneNames
+    nameStem: namingMode == 'legacy' ? '' : stem
+    tags: resourceTags
   }
   dependsOn: [
     aiSearch
@@ -319,6 +370,7 @@ module aiProject 'modules-network-secured/ai-project-identity.bicep' = {
     azureStorageSubscriptionId: aiDependencies.outputs.azureStorageSubscriptionId
     azureStorageResourceGroupName: aiDependencies.outputs.azureStorageResourceGroupName
     accountName: aiAccount.outputs.accountName
+    tags: resourceTags
   }
   dependsOn: [
     privateEndpointAndDNS
@@ -409,6 +461,7 @@ module storageContainersRoleAssignment 'modules-network-secured/blob-storage-con
     aiProjectPrincipalId: aiProject.outputs.projectPrincipalId
     storageName: aiDependencies.outputs.azureStorageName
     workspaceId: formatProjectWorkspaceId.outputs.projectWorkspaceIdGuid
+    useLegacyRoleAssignmentName: namingMode == 'legacy'
   }
   dependsOn: [
     addProjectCapabilityHost
@@ -424,8 +477,18 @@ module cosmosContainerRoleAssignments 'modules-network-secured/cosmos-container-
     projectWorkspaceId: formatProjectWorkspaceId.outputs.projectWorkspaceIdGuid
     projectPrincipalId: aiProject.outputs.projectPrincipalId
   }
+
   dependsOn: [
     addProjectCapabilityHost
     storageContainersRoleAssignment
   ]
 }
+
+output existingVnetResourceId string = vnet.outputs.virtualNetworkId
+output vnetAddressPrefix string = vnet.outputs.vnetAddressPrefix
+output agentSubnetPrefix string = vnet.outputs.agentSubnetPrefix
+output peSubnetPrefix string = vnet.outputs.peSubnetPrefix
+output aiSearchResourceId string = aiDependencies.outputs.aiSearchID
+output azureStorageAccountResourceId string = aiDependencies.outputs.azureStorageId
+output azureCosmosDBAccountResourceId string = aiDependencies.outputs.cosmosDBId
+output dnsZonesSubscriptionId string = resolvedDnsZonesSubscriptionId

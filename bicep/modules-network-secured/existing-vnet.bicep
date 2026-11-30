@@ -1,20 +1,12 @@
-/*
-Existing Virtual Network Module (MODIFIED: UDR + Private Subnet)
------------------------------------------------------------
-This module works with existing virtual networks and adds UDR + private subnet
-support to the agent subnet for deny-all testing.
-
-MODIFICATIONS from Microsoft original:
-  1. Creates a Route Table (UDR) that forces 0.0.0.0/0 → firewall
-  2. Passes routeTableId to subnet.bicep for agent subnet
-  3. Sets defaultOutboundAccess: false on both subnets
-*/
+import { checkedNetwork, overlapsCidr } from 'deployment-functions.bicep'
 
 @description('The name of the existing virtual network')
 param vnetName string
 
 @description('Region of the existing VNet, supplied explicitly by the orchestrator.')
 param location string = resourceGroup().location
+param tags object = {}
+param vnetAddressPrefix string
 
 @description('Subscription ID of virtual network')
 param vnetSubscriptionId string = subscription().subscriptionId
@@ -29,24 +21,49 @@ param agentSubnetName string = 'agent-subnet'
 param peSubnetName string = 'pe-subnet'
 
 @description('Address prefix for the agent subnet')
-param agentSubnetPrefix string = ''
+param agentSubnetPrefix string
 
 @description('Address prefix for the private endpoint subnet')
-param peSubnetPrefix string = ''
+param peSubnetPrefix string
 
 // ===== NEW: Firewall / UDR parameters =====
 @description('Private IP of the Azure Firewall to route all traffic through. Leave empty to skip UDR creation.')
 param firewallPrivateIp string = ''
+param routeTableName string = ''
 
 // Get the address space
-var vnetAddressSpace = existingVNet.properties.addressSpace.addressPrefixes[0]
+var network = checkedNetwork(vnetAddressPrefix, agentSubnetPrefix, peSubnetPrefix)
+var checkedLocation = toLower(existingVNet.location) == toLower(location) && contains(
+    existingVNet.properties.addressSpace.addressPrefixes,
+    network.vnet
+  )
+  ? location
+  : fail('Existing VNet region and address space must match the reviewed parameters.')
 
 var existingAgentSubnets = filter(existingVNet.properties.subnets, subnet => subnet.name == agentSubnetName)
 var existingPeSubnets = filter(existingVNet.properties.subnets, subnet => subnet.name == peSubnetName)
 var agentExists = !empty(existingAgentSubnets)
 var peExists = !empty(existingPeSubnets)
-var agentSubnetSpaces = agentExists ? existingAgentSubnets[0].properties.addressPrefix : (empty(agentSubnetPrefix) ? cidrSubnet(vnetAddressSpace, 24, 0) : agentSubnetPrefix)
-var peSubnetSpaces = peExists ? existingPeSubnets[0].properties.addressPrefix : (empty(peSubnetPrefix) ? cidrSubnet(vnetAddressSpace, 24, 1) : peSubnetPrefix)
+var otherSubnets = filter(
+  existingVNet.properties.subnets,
+  subnet => subnet.name != agentSubnetName && subnet.name != peSubnetName
+)
+var otherPrefixes = flatten(map(
+  otherSubnets,
+  subnet => subnet.properties.?addressPrefixes ?? [subnet.properties.?addressPrefix]
+))
+var conflicts = filter(
+  otherPrefixes,
+  prefix => !contains(prefix, ':') && (overlapsCidr(prefix, network.agent) || overlapsCidr(prefix, network.pe))
+)
+var agentPrefixMatches = agentExists ? (existingAgentSubnets[0].properties.?addressPrefix ?? '') == network.agent : true
+var pePrefixMatches = peExists ? (existingPeSubnets[0].properties.?addressPrefix ?? '') == network.pe : true
+var agentSubnetSpaces = agentPrefixMatches && empty(conflicts) && !empty(checkedLocation)
+  ? network.agent
+  : fail('Agent subnet CIDR differs from the existing exact-name subnet or overlaps another subnet.')
+var peSubnetSpaces = pePrefixMatches && empty(conflicts) && !empty(checkedLocation)
+  ? network.pe
+  : fail('PE subnet CIDR differs from the existing exact-name subnet or overlaps another subnet.')
 
 // Reference the existing virtual network
 resource existingVNet 'Microsoft.Network/virtualNetworks@2024-05-01' existing = {
@@ -56,8 +73,9 @@ resource existingVNet 'Microsoft.Network/virtualNetworks@2024-05-01' existing = 
 
 // ===== NEW: Route Table forcing all traffic to firewall =====
 resource routeTable 'Microsoft.Network/routeTables@2024-05-01' = if (!empty(firewallPrivateIp)) {
-  name: '${vnetName}-agent-udr'
+  name: empty(routeTableName) ? '${vnetName}-agent-udr' : routeTableName
   location: location
+  tags: tags
   properties: {
     disableBgpRoutePropagation: false
     routes: [
@@ -106,6 +124,7 @@ module peSubnet 'subnet.bicep' = {
     existingProperties: peExists ? existingPeSubnets[0].properties : {}
     defaultOutboundAccess: false
     delegations: []
+    privateEndpointNetworkPolicies: 'Disabled'
   }
 }
 
@@ -118,3 +137,6 @@ output virtualNetworkName string = existingVNet.name
 output virtualNetworkId string = existingVNet.id
 output virtualNetworkResourceGroup string = vnetResourceGroupName
 output virtualNetworkSubscriptionId string = vnetSubscriptionId
+output vnetAddressPrefix string = !empty(checkedLocation) ? network.vnet : fail('Existing VNet location is required.')
+output agentSubnetPrefix string = agentSubnetSpaces
+output peSubnetPrefix string = peSubnetSpaces

@@ -22,7 +22,6 @@ resource projectCapabilityHost 'Microsoft.CognitiveServices/accounts/projects/ca
   name: projectCapHost
   parent: project
   properties: {
-    capabilityHostKind: 'Agents'
     vectorStoreConnections: vectorStoreConnections
     storageConnections: storageConnections
     threadStorageConnections: threadConnections
